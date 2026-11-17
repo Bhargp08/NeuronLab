@@ -1,9 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "neuronlab"
 version = "0.1.0"
 description = "NeuronLab: a Python monorepo for computational neuroscience models and services."
 readme = "README.md"
 requires-python = ">=3.10"
+dependencies = ["lark>=1.1"]
 
 [tool.uv.workspace]
 members = ["apps/*"]
@@ -12,9 +17,18 @@ members = ["apps/*"]
 dev = [
     "pytest>=8.3",
     "httpx>=0.27",
+    # Lark's strict mode, which the language tests use, requires interegular.
+    "interegular>=0.3.1",
 ]
+
+[tool.setuptools.packages.find]
+include = ["neuronlab*"]
+
+[tool.setuptools.package-data]
+"neuronlab.lang" = ["*.lark"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-testpaths = ["apps"]
+testpaths = ["apps", "tests"]
+pythonpath = ["."]
 addopts = "-ra -q"
