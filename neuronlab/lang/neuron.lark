@@ -1,0 +1,96 @@
+// NeuronLab model description language (.neuron)
+//
+// EBNF grammar in Lark syntax. Load it with
+//
+//     Lark.open("neuron.lark", parser="lalr", lexer="basic")
+//
+// It is LALR(1) with no shift/reduce or reduce/reduce conflicts. The basic
+// lexer is the reference: tokens do not depend on parser state, so keywords
+// are reserved everywhere and "dv/dt" is one token wherever it appears.
+//
+// A file holds one model. Statements are one per line, in any order, and each
+// starts with its own keyword or a derivative, so new statement kinds can be
+// added without changing existing ones.
+//
+//     model Izhikevich
+//     parameter a = 0.02
+//     state v = -65
+//     dv/dt = 0.04*v^2 + 5*v + 140 - u + I
+//     on v >= 30: v = c; u = u + d
+
+?start: model
+
+model: _NL? "model" NAME (_NL _statement)* _NL?
+
+_statement: parameter
+          | state
+          | equation
+          | event
+
+// ---- Statements -----------------------------------------------------------
+
+parameter: "parameter" NAME "=" expr           // constant, with its value
+state: "state" NAME "=" expr                   // state variable, with its initial value
+equation: DERIVATIVE "=" expr                  // dv/dt = ...
+event: "on" condition ":" assignment (";" assignment)*
+assignment: NAME "=" expr
+
+// An event fires on one comparison. Comparisons are not expressions, so
+// "dv/dt = a > b" and "on v: ..." are syntax errors.
+condition: expr "<" expr   -> lt
+         | expr "<=" expr  -> le
+         | expr ">" expr   -> gt
+         | expr ">=" expr  -> ge
+
+// ---- Expressions ----------------------------------------------------------
+//
+// Precedence, lowest to highest:
+//     +  -      left-associative
+//     *  /      left-associative
+//     -x  +x    unary
+//     ^         right-associative; -v^2 is -(v^2), and 2^-x is allowed
+
+?expr: sum
+
+?sum: product
+    | sum "+" product   -> add
+    | sum "-" product   -> sub
+
+?product: unary
+        | product "*" unary  -> mul
+        | product "/" unary  -> div
+
+?unary: "-" unary  -> neg
+      | "+" unary
+      | power
+
+?power: atom "^" unary  -> pow
+      | atom
+
+?atom: NUMBER  -> number
+     | NAME    -> variable
+     | call
+     | "(" expr ")"
+
+call: NAME "(" (expr ("," expr)*)? ")"
+
+// ---- Terminals ------------------------------------------------------------
+
+// "d<name>/dt". It outranks NAME, so "dv/dt" is never read as dv divided by dt.
+DERIVATIVE.2: /d[A-Za-z_][A-Za-z_0-9]*[ \t]*\/[ \t]*dt(?![A-Za-z_0-9])/
+
+NAME: /[A-Za-z_][A-Za-z_0-9]*/
+
+// Unsigned; a sign is a unary operator. Accepts 30, 0.04, .5, 1., 1e-3.
+NUMBER: /(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/
+
+// One or more line ends, together with any blank and comment-only lines
+// between them, so the parser sees a single separator between statements.
+_NL: /((#[^\n]*)?\r?\n[ \t]*)+/
+
+// A comment runs from "#" to the end of the line.
+COMMENT: /#[^\n]*/
+WS_INLINE: /[ \t]+/
+
+%ignore COMMENT
+%ignore WS_INLINE
