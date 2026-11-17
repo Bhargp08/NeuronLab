@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuronlab"
+version = "0.1.0"
+description = "A custom neuron simulator"
+requires-python = ">=3.10"
+dependencies = ["lark>=1.1"]
+
+[project.optional-dependencies]
+# Lark's strict mode, which the tests use, requires interegular.
+dev = ["pytest>=7", "interegular>=0.3.1"]
+
+[tool.setuptools.packages.find]
+include = ["neuronlab*"]
+
+[tool.setuptools.package-data]
+"neuronlab.lang" = ["*.lark"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
