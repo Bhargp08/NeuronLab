@@ -9,6 +9,9 @@ expose them.
 apps/api/                 FastAPI backend (package: neuronlab_api)
   src/neuronlab_api/      application code
   tests/                  pytest suite
+neuronlab/lang/           .neuron model description language (Lark grammar, AST, parser)
+examples/                 example .neuron models
+tests/                    language tests
 docs/math_spec.md         FitzHugh-Nagumo model spec (normative)
 pyproject.toml            uv workspace root, shared dev deps, pytest config
 .github/workflows/ci.yml  CI on Python 3.10
@@ -43,8 +46,9 @@ dependencies, not the `apps/*` members.
 uv run --all-packages pytest
 ```
 
-`pytest` is configured in the root `pyproject.toml` with `testpaths = ["apps"]`,
-plus a dummy test that also checks `GET /health`.
+`pytest` is configured in the root `pyproject.toml` with
+`testpaths = ["apps", "tests"]`: the API suite (including a check of
+`GET /health`) and the `.neuron` language tests.
 
 ## Model spec
 

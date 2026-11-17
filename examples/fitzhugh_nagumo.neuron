@@ -1,0 +1,13 @@
+# FitzHugh-Nagumo model, dimensionless.
+model FitzHughNagumo
+
+parameter a = 0.7
+parameter b = 0.8
+parameter epsilon = 0.08
+parameter I = 0.5
+
+state v = -1.2
+state w = -0.62
+
+dv/dt = v - v^3/3 - w + I
+dw/dt = epsilon*(v + a - b*w)
