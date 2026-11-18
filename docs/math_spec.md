@@ -223,7 +223,8 @@ I_H^∓ = a/b + (v_H^∓)³/3 + (1 - b)·v_H^∓/b          (I_H ≡ I_H⁻ belo
 ```
 
 At the Hopf point `ω² = D = ε·(1 - ε·b²)` and the transversality condition
-holds (`d Re λ / dI = 0.815743 > 0` for the defaults). For the default set
+holds (`d Re λ / dI = +0.815743` at `I_H⁻` and `-0.815743` at `I_H⁺` for the
+defaults). For the default set
 (`a = 0.7`, `b = 0.8`, `ε = 0.08`):
 
 ```
@@ -234,8 +235,10 @@ D(v_H) = ω² ≈ 0.075904,    ω ≈ 0.275507      (both points)
 
 For the defaults the resting state is therefore an unstable focus only for
 `I_H⁻ < I < I_H⁺`; it is a stable focus (or node) for `I < I_H⁻` **and** for
-`I > I_H⁺` (depolarisation block). Spiking from the usual initial condition
-occurs only on `I_H⁻ < I < I_H⁺`. The default `I = 0.5` lies in this range and is
+`I > I_H⁺` (depolarisation block). Spiking from `(0, 0)` also occurs in two
+narrow hysteresis windows outside that band (see §6.4): just below `I_H⁻`
+(lower edge between `0.320` and `0.325`) and just above `I_H⁺` (upper edge
+between `1.425` and `1.430`). The default `I = 0.5` lies in this range and is
 **oscillatory**: trajectories settle onto a limit cycle (see §9). `I_H⁺` lies
 inside the admissible range `I ≤ 2` of §4, so it must not be ignored.
 Implementations must expose **both** `I_H⁻` and `I_H⁺` for arbitrary parameters
@@ -278,15 +281,17 @@ Consequently:
 - `I_H` is the current at which the **resting state loses stability**. It is
   **not** the minimum current for sustained spiking, and the interval below `I_H`
   contains sustained spiking from suitable initial conditions.
-- Results with `I` within about `0.02` of `I_H⁻` depend on the initial condition,
+- Results with `I` up to about `0.011` below `I_H⁻` depend on the initial condition,
   and the cycle born at the lower edge is not captured by the linear analysis.
 
 **Upper Hopf point.** The same analysis at `v_H⁺ = +0.967471` gives
-`I_H⁺ = 1.418719`; this Hopf is also subcritical, so a second hysteresis window
-lies just above `I_H⁺`. Observed (RK4, `dt = 1e-3`, from `(0, 0)`): at `I = 1.40`
-the neuron keeps spiking; at `I = 1.45` it settles to rest at `v ≈ 0.993`
-(depolarisation block). The extent of the upper window was not measured, so
-results with `I` between `I_H⁺` and about `1.45` depend on the initial condition.
+`I_H⁺ = 1.418719`; this Hopf is also subcritical (same `l₁ = 0.971971`), so a
+second hysteresis window lies just above `I_H⁺`. Observed (RK4, `dt = 1e-3`,
+from `(0, 0)`): at `I = 1.40`, `1.42` and `1.425` the neuron keeps spiking; at
+`I = 1.43` it settles to rest, and at `I = 1.45` it rests at `v ≈ 0.993`
+(depolarisation block). The upper edge of the window therefore lies in
+`(1.425, 1.430)`, and results with `I` between `I_H⁺` and about `1.43` depend on
+the initial condition.
 
 ## 7. Stimulus protocol
 
