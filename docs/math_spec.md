@@ -1,11 +1,11 @@
 # FitzHugh–Nagumo Math Spec
 
-**Spec ID:** NL-FHN-1.1 · **Draft:** Opus 5.5 · **Revision:** Sonnet 5.5, per the NL-00 audit (`docs/status/AUDIT.md` §6) · **Status:** normative for `NeuronLab` model code once re-verified by the architect (Opus)
+**Spec ID:** NL-FHN-1.1 · **Draft:** Opus 5.5 · **Revision:** Sonnet 5.5, per the NL-00 audit and the architect's PR #3 review (`docs/status/AUDIT.md` §6) · **Status:** normative for `NeuronLab` model code once re-verified by the architect (Opus)
 
 **Changes from NL-FHN-1.0:** the linear-stability layer (§6) is corrected to the
 Jacobian of §3.1 (the Hopf current is `I_H = 0.331281`, not `0.29486`); Cardano
 root formulas (§5.3) and the first Lyapunov coefficient (§6.4, the default Hopf
-is **subcritical**) are added; the §8.1 Euler bound, the §8.3 spike rule and the
+is **subcritical**) are added, together with the upper Hopf point `I_H⁺`; the §8.1 Euler bound, the §8.3 spike rule and the
 §9 stability table and acceptance tests are corrected; mean `w` is defined.
 
 This document defines the mathematical model, parameter conventions, numerical
@@ -210,15 +210,16 @@ Note that `D` scales with `ε`. Classification at an equilibrium:
 The equilibrium loses stability when `T = 0` while `D > 0`:
 
 ```
-1 - v_H² = ε·b      ⇒      v_H = -√(1 - ε·b)
+1 - v_H² = ε·b      ⇒      v_H^∓ = ∓√(1 - ε·b)
 ```
 
-`v_H` is real iff `ε·b < 1`, and `D > 0` at `T = 0` requires `ε·b² < 1`; for
-`b ≤ 1` the second condition implies the first. Substituting `v_H` into the cubic
-gives the critical current
+There are **two** Hopf points, one on each side of the cubic's fold. `v_H^∓` is
+real iff `ε·b < 1`, and `D > 0` at `T = 0` requires `ε·b² < 1`; for `b ≤ 1`,
+`ε·b² ≤ ε·b`, so the first condition implies the second. Substituting each `v_H`
+into the cubic gives the critical currents
 
 ```
-I_H = a/b + v_H³/3 + (1 - b)·v_H/b
+I_H^∓ = a/b + (v_H^∓)³/3 + (1 - b)·v_H^∓/b          (I_H ≡ I_H⁻ below)
 ```
 
 At the Hopf point `ω² = D = ε·(1 - ε·b²)` and the transversality condition
@@ -226,15 +227,21 @@ holds (`d Re λ / dI = 0.815743 > 0` for the defaults). For the default set
 (`a = 0.7`, `b = 0.8`, `ε = 0.08`):
 
 ```
-v_H ≈ -0.967471,    w_H ≈ -0.334339,    I_H ≈ 0.331281,
-D(v_H) = ω² ≈ 0.075904,    ω ≈ 0.275507
+v_H⁻ ≈ -0.967471,    w_H⁻ ≈ -0.334339,    I_H⁻ ≈ 0.331281
+v_H⁺ ≈ +0.967471,                          I_H⁺ ≈ 1.418719
+D(v_H) = ω² ≈ 0.075904,    ω ≈ 0.275507      (both points)
 ```
 
-So the default configuration (`I = 0.5 > I_H`) is **oscillatory**: the resting
-state is an unstable focus and trajectories settle onto a limit cycle (see §9).
-Implementations must expose `I_H` for arbitrary parameters rather than
-hard-coding `0.331281`, and must report "no Hopf bifurcation" when
-`ε·b² ≥ 1` or when no equilibrium is unstable.
+For the defaults the resting state is therefore an unstable focus only for
+`I_H⁻ < I < I_H⁺`; it is a stable focus (or node) for `I < I_H⁻` **and** for
+`I > I_H⁺` (depolarisation block). Spiking from the usual initial condition
+occurs only on `I_H⁻ < I < I_H⁺`. The default `I = 0.5` lies in this range and is
+**oscillatory**: trajectories settle onto a limit cycle (see §9). `I_H⁺` lies
+inside the admissible range `I ≤ 2` of §4, so it must not be ignored.
+Implementations must expose **both** `I_H⁻` and `I_H⁺` for arbitrary parameters
+(`hopf_current` returns the pair) rather than hard-coding `0.331281`/`1.418719`,
+and must report "no Hopf bifurcation" when `ε·b² ≥ 1` or when no equilibrium is
+unstable.
 
 ### 6.4 Hopf criticality: first Lyapunov coefficient
 
@@ -271,8 +278,15 @@ Consequently:
 - `I_H` is the current at which the **resting state loses stability**. It is
   **not** the minimum current for sustained spiking, and the interval below `I_H`
   contains sustained spiking from suitable initial conditions.
-- Results with `I` within about `0.02` of `I_H` depend on the initial condition,
+- Results with `I` within about `0.02` of `I_H⁻` depend on the initial condition,
   and the cycle born at the lower edge is not captured by the linear analysis.
+
+**Upper Hopf point.** The same analysis at `v_H⁺ = +0.967471` gives
+`I_H⁺ = 1.418719`; this Hopf is also subcritical, so a second hysteresis window
+lies just above `I_H⁺`. Observed (RK4, `dt = 1e-3`, from `(0, 0)`): at `I = 1.40`
+the neuron keeps spiking; at `I = 1.45` it settles to rest at `v ≈ 0.993`
+(depolarisation block). The extent of the upper window was not measured, so
+results with `I` between `I_H⁺` and about `1.45` depend on the initial condition.
 
 ## 7. Stimulus protocol
 
@@ -366,15 +380,15 @@ Limit cycles (period, envelope, mean recovery):
 whole-cycle average differs by up to `0.024` (e.g. `0.218` rather than `0.194` at
 `I = 0.35`), so implementations must use this definition when comparing.
 
-Note the characteristic FHN behaviour: as `I` rises past `I_H` the period
+Note the characteristic FHN behaviour: as `I` rises past `I_H⁻` the period
 *shortens* while the envelope saturates (fast upstroke, slow recovery plateau).
-`I = 0.35` sits just above `I_H`, inside the canard/relaxation regime; its period
+`I = 0.35` sits just above `I_H⁻`, inside the canard/relaxation regime; its period
 is well defined but sensitive to `I`.
 
 Acceptance tests for any implementation:
 
 1. `equilibrium(a=0.7, b=0.8, I=0.5)` returns `v* = -0.80485 ± 1e-4`.
-2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `I_H = 0.331281 ± 1e-4`.
+2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `(I_H⁻, I_H⁺) = (0.331281, 1.418719)`, each `± 1e-4`.
 3. `Trace/Det` at the `I = 0.5` equilibrium are `T = 0.288220`, `D = 0.0574579`,
    and match the stability table above to `1e-3` at every listed `I`.
 4. Simulating `I = 0.5` for `T = 400` with `dt = 1e-3` gives a mean limit-cycle
@@ -385,11 +399,16 @@ Acceptance tests for any implementation:
 6. Reproducibility: two runs with identical inputs return identical series.
 7. `first_lyapunov(a=0.7, b=0.8, ε=0.08)` is positive (subcritical Hopf) and
    equals `0.97197 ± 1e-4` with the eigenvector normalised to `|q| = 1`.
-8. Hysteresis: with the defaults and `I = 0.33` (below `I_H`), a run started on
-   the large limit cycle keeps spiking, while a run started at the equilibrium
-   converges to rest with zero spikes.
+8. Hysteresis: with the defaults and `I = 0.33` (below `I_H⁻`), a run started at
+   `(0, 0)` keeps spiking, while a run started at `(v* + 0.01, w*)`, with
+   `v*`, `w*` the equilibrium at that `I`, returns to rest with zero spikes.
+   (A start exactly at the equilibrium proves nothing: it stays there whether or
+   not the equilibrium is stable.)
 9. Spike rule: a run starting at `(0, 0)` with `v_th = 0` does not report a spike
    at `t = dt`.
+10. Upper Hopf and depolarisation block: with the defaults and `I = 1.5` (above
+    `I_H⁺`), a run from `(0, 0)` converges to rest with zero spikes; at `I = 1.40`
+    it keeps spiking.
 
 ## 10. Implementation contract (NeuronLab API)
 

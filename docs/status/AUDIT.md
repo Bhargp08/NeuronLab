@@ -175,6 +175,8 @@ state.
 | 6.3 | `I_H = a/b + v_H³/3 + (1-b)·v_H/b` | Correct formula | Wrong `v_H` input |
 | 6.3 | Defaults `v_H ≈ -0.99744`, `I_H ≈ 0.29486`, `D ≈ 0.99590` | **Wrong** | `v_H = -0.967470930`, `I_H = 0.331281337`, `w_H = -0.334338662`, `D = ω² = ε(1-ε·b²) = 0.075904`, `ω = 0.275506806` |
 | 6.3 | Existence condition `ε²·b ≤ 1` | **Wrong** | Need `ε·b < 1` (for `v_H` to be real) **and** `ε·b² < 1` (for `D > 0` at `T = 0`). For `b ≤ 1` the second implies the first |
+| 6.3 | **Correction (PR #3 review):** existence conditions | Audit text reversed | For `b ≤ 1`, `ε·b² ≤ ε·b`, so `ε·b < 1` implies `ε·b² < 1`, not the reverse. The "no Hopf when `ε·b² ≥ 1`" rule stands |
+| 6.3 | **Correction (PR #3 review):** second Hopf point | Omitted from this audit | Stability also flips at `v = +√(1-ε·b)`, giving `I_H⁺ = 1.418719` (inside `I ≤ 2`). Spiking only for `I_H⁻ < I < I_H⁺`; `I = 1.40` spikes, `I = 1.45` rests at `v ≈ 0.993`. Also subcritical |
 | 6.3 | Transversality | Not stated | `d Re λ / dI = 0.815743 > 0` at `I_H` (non-degenerate) |
 | 6.3 | "Default configuration is oscillatory" | Correct conclusion | Default `I = 0.5 > I_H = 0.3313` |
 | — | First Lyapunov coefficient / criticality | **Absent; result: subcritical** | See §6.4 below |
