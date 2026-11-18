@@ -33,7 +33,7 @@ Items marked **HOLD** are not acted on until the owner decides.
 | D2 | Handoff NL-22: stimulus type of sweeps 29–31 and sampling rate are unverified. Issue #26 reports Long Square sweeps with 9, 19, 27 spikes. | Unchanged; the NWB file has never been downloaded. |
 | D3 | Handoff NL-09 cross-checks Izhikevich 2003 RS/IB/CH presets. | Matches Issue #26 (0.02/0.2/−65/8, −55/4, −50/2). |
 | D4 | Phase 3 §2.1 / REQ-A10: "< 60 s for 1 s simulated" vs handoff C1 "faster than real time". | Not an NL-01 matter; report both at NL-18. |
-| D5 | Phase 3 §4.1 gives Pfister–Gerstner triplet constants with unit-inconsistent magnitudes (e.g. A₂⁺ = 5×10⁻¹⁰ with A₃⁺ = 6.2×10⁻³). | Not used in NL-01 (stretch). Flag for Opus/Gemini-style source check before NL-17. |
+| D5 | Phase 3 §4.1 triplet constants (e.g. A₂⁺ = 5×10⁻¹⁰, A₃⁺ = 6.2×10⁻³) were not checked against Pfister & Gerstner (2006) here. | Not used in NL-01 (stretch). Source check before NL-17. |
 
 ## 4. Other items for the owner
 - Handoff §3.7 says CI must not make network calls: `scripts/allen_fetch.py` must stay out of the test path.
