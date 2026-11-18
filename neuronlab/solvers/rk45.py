@@ -33,14 +33,25 @@ def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(x * x)))
 
 
+def _scaled_rms(x: np.ndarray, scale: np.ndarray) -> float:
+    """RMS of ``x/scale``; a zero scale gives 0 for ``x == 0`` and ``inf`` otherwise (never NaN)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(scale > 0.0, x / scale, np.where(x == 0.0, 0.0, np.inf))
+    return _rms(r)
+
+
 def _initial_step(f0, f, t0, y0, t1, rtol, atol) -> Tuple[float, int]:
     """Hairer-Norsett-Wanner starting step (two extra RHS calls at most); returns ``(h, nfev)``."""
     scale = atol + np.abs(y0) * rtol
-    d0, d1 = _rms(y0 / scale), _rms(f0 / scale)
+    d0, d1 = _scaled_rms(y0, scale), _scaled_rms(f0, scale)
     h0 = 1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1
     h0 = min(h0, t1 - t0)
+    if not h0 > 0.0:  # underflow from a huge derivative: let the main loop shrink from here
+        return float(np.finfo(float).tiny), 0
     f1 = np.asarray(f(t0 + h0, y0 + h0 * f0), dtype=np.float64)
-    d2 = _rms((f1 - f0) / scale) / h0
+    d2 = _scaled_rms(f1 - f0, scale) / h0
+    if not math.isfinite(d2):  # right-hand side not finite on the probe: start very small
+        return h0 * 1e-3, 1
     if d1 <= 1e-15 and d2 <= 1e-15:
         h1 = max(1e-6, h0 * 1e-3)
     else:
@@ -72,6 +83,8 @@ class RK45:
         k = [None] * 7
         k[0] = np.asarray(f(t, y), dtype=np.float64)
         nfev = 1
+        if not np.all(np.isfinite(k[0])):  # nothing can be accepted: report failure, do not raise
+            return Result(t=np.array([t0]), y=y[None, :], nfev=nfev, status=STATUS_FAILED)
         h, extra = _initial_step(k[0], f, t0, y, t1, rtol, atol)
         nfev += extra
         ts, ys = [t], [y]
@@ -81,7 +94,7 @@ class RK45:
 
         while t < t1:
             steps += 1
-            if steps > max_steps or h <= eps_floor * max(abs(t), 1.0):
+            if steps > max_steps or not math.isfinite(h) or h <= eps_floor * max(abs(t), 1.0):
                 status = STATUS_FAILED
                 break
             h = min(h, t1 - t)
@@ -98,9 +111,11 @@ class RK45:
                 err_norm = math.inf
             else:
                 scale = atol + rtol * np.maximum(np.abs(y), np.abs(y_new))
-                err_norm = _rms(err / scale)
+                err_norm = _scaled_rms(err, scale)
                 factor = (
-                    _MAX_FACTOR
+                    _MIN_FACTOR
+                    if math.isinf(err_norm)
+                    else _MAX_FACTOR
                     if err_norm == 0.0
                     else min(_MAX_FACTOR, max(_MIN_FACTOR, _SAFETY * err_norm ** (-1 / _ORDER)))
                 )
