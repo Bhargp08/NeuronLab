@@ -1,6 +1,12 @@
 # FitzHugh–Nagumo Math Spec
 
-**Spec ID:** NL-FHN-1.0 · **Draft:** Opus 5.5 · **Status:** normative for `NeuronLab` model code
+**Spec ID:** NL-FHN-1.1 · **Draft:** Opus 5.5 · **Revision:** Sonnet 5.5, per the NL-00 audit (`docs/status/AUDIT.md` §6) · **Status:** normative for `NeuronLab` model code once re-verified by the architect (Opus)
+
+**Changes from NL-FHN-1.0:** the linear-stability layer (§6) is corrected to the
+Jacobian of §3.1 (the Hopf current is `I_H = 0.331281`, not `0.29486`); Cardano
+root formulas (§5.3) and the first Lyapunov coefficient (§6.4, the default Hopf
+is **subcritical**) are added; the §8.1 Euler bound, the §8.3 spike rule and the
+§9 stability table and acceptance tests are corrected; mean `w` is defined.
 
 This document defines the mathematical model, parameter conventions, numerical
 contract and acceptance criteria for the FitzHugh–Nagumo (FHN) neuron in
@@ -66,8 +72,8 @@ dv/dt = v - v³/3 - w + I
 τ · dw/dt = v + a - b·w
 ```
 
-Both forms are identical under `t → t/ε` up to rescaling of the nullclines'
-parametrisation; **all numbers in this document use the fast form of §3.1.**
+Both forms are algebraically identical with `τ = 1/ε` (no time rescaling is
+involved); **all numbers in this document use the fast form of §3.1.**
 
 ### 3.3 Interpretation
 
@@ -95,9 +101,9 @@ parametrisation; **all numbers in this document use the fast form of §3.1.**
 | Parameter | Admissible range | Default | Effect of increasing |
 | --- | --- | --- | --- |
 | `ε` | `0 < ε ≤ 0.5` | `0.08` | faster recovery, shorter period, less stiff |
-| `a` | `0 < a < 1` | `0.7` | shifts `w` nullcline up → more excitable/oscillatory |
+| `a` | `0 < a < 1` | `0.7` | shifts the `w` nullcline up; the equilibrium moves left and `I_H` rises (`∂I_H/∂a = 1/b > 0`), so a larger `I` is needed to oscillate |
 | `b` | `0 < b ≤ 1.5` | `0.8` | shallower `w` nullcline → slower recovery |
-| `I` | `-1 ≤ I ≤ 2` | `0.5` | depolarisation; crosses the Hopf threshold (§6.3) |
+| `I` | `-1 ≤ I ≤ 2` | `0.5` | depolarisation; crosses the Hopf threshold `I_H` (§6.3) |
 
 Validation rules for implementations:
 
@@ -148,6 +154,28 @@ With the defaults (`a = 0.7`, `b = 0.8`, `I = 0.5`) the unique equilibrium is
 v* ≈ -0.80485,   w* ≈ -0.13106
 ```
 
+### 5.3 Root formulas
+
+Let `p`, `q` be as in §5.2. For `b ≤ 1` (`p ≥ 0`, unique real root) use the
+hyperbolic form below. It is numerically stable and avoids the cancellation that
+the raw Cardano expression `cbrt(-q/2 + s) + cbrt(-q/2 - s)` suffers:
+
+```
+p > 0:                 v* = -2·√(p/3) · sinh( (1/3) · asinh( (3q / (2p)) · √(3/p) ) )
+p = 0:                 v* = -cbrt(q)
+p < 0, Δ > 0 (three roots):
+                       v_k = 2·√(-p/3) · cos( (1/3)·acos( (3q/(2p))·√(-3/p) ) - 2πk/3 ),  k = 0, 1, 2
+p < 0, Δ < 0 (one root):
+                       v* = -2·sign(q)·√(-p/3) · cosh( (1/3)·acosh( (-3|q|/(2p))·√(-3/p) ) )
+w* = (v* + a)/b
+```
+
+Check at the defaults: `√(p/3) = 0.5`, the `asinh` argument is `4.5`, giving
+`v* = -0.804847747`. The `Δ = 0` (double-root) boundary must be classified with a
+tolerance, not exact equality. The `p > 0` branch is the one the default
+parameters use; implementations may alternatively return all real roots of the
+cubic as long as they agree with these formulas to `1e-12`.
+
 ## 6. Linear stability
 
 ### 6.1 Jacobian
@@ -155,19 +183,19 @@ v* ≈ -0.80485,   w* ≈ -0.13106
 Writing `f(v, w) = v - v³/3 - w + I` and `g(v, w) = ε(v + a - b·w)`:
 
 ```
-J(v, w) = ⎡ (1 - v²)/ε    -1/ε ⎤
-          ⎣     ε         -ε·b ⎦
+J(v, w) = ⎡ 1 - v²    -1  ⎤
+          ⎣   ε      -ε·b ⎦
 ```
 
 ### 6.2 Trace, determinant and classification
 
 ```
-T = (1 - v*²)/ε - ε·b
-D = 1 - b + b·v*²
+T = 1 - v*² - ε·b
+D = ε·(1 - b + b·v*²)
 λ± = (T ± √(T² - 4D)) / 2
 ```
 
-Note `D` is independent of `ε`. Classification at an equilibrium:
+Note that `D` scales with `ε`. Classification at an equilibrium:
 
 | Condition | Type |
 | --- | --- |
@@ -182,25 +210,69 @@ Note `D` is independent of `ε`. Classification at an equilibrium:
 The equilibrium loses stability when `T = 0` while `D > 0`:
 
 ```
-1 - v*² = ε²·b      ⇒      v_H = -√(1 - ε²·b)      (requires ε²·b ≤ 1)
+1 - v_H² = ε·b      ⇒      v_H = -√(1 - ε·b)
 ```
 
-Substituting `v_H` into the cubic gives the critical current
+`v_H` is real iff `ε·b < 1`, and `D > 0` at `T = 0` requires `ε·b² < 1`; for
+`b ≤ 1` the second condition implies the first. Substituting `v_H` into the cubic
+gives the critical current
 
 ```
 I_H = a/b + v_H³/3 + (1 - b)·v_H/b
 ```
 
-For the default set (`a = 0.7`, `b = 0.8`, `ε = 0.08`):
+At the Hopf point `ω² = D = ε·(1 - ε·b²)` and the transversality condition
+holds (`d Re λ / dI = 0.815743 > 0` for the defaults). For the default set
+(`a = 0.7`, `b = 0.8`, `ε = 0.08`):
 
 ```
-v_H ≈ -0.99744,    I_H ≈ 0.29486,    D(v_H) ≈ 0.99590 > 0
+v_H ≈ -0.967471,    w_H ≈ -0.334339,    I_H ≈ 0.331281,
+D(v_H) = ω² ≈ 0.075904,    ω ≈ 0.275507
 ```
 
-So the default configuration is **oscillatory**: the resting state is unstable
-and trajectories settle onto a limit cycle (see §8). Implementations must expose
-`I_H` for arbitrary parameters rather than hard-coding `0.29486`, and must
-report "no Hopf bifurcation" when `ε²·b > 1` or when no equilibrium is unstable.
+So the default configuration (`I = 0.5 > I_H`) is **oscillatory**: the resting
+state is an unstable focus and trajectories settle onto a limit cycle (see §9).
+Implementations must expose `I_H` for arbitrary parameters rather than
+hard-coding `0.331281`, and must report "no Hopf bifurcation" when
+`ε·b² ≥ 1` or when no equilibrium is unstable.
+
+### 6.4 Hopf criticality: first Lyapunov coefficient
+
+Shift `v = v_H + x`. The only nonlinearity is `-v_H·x² - x³/3` in the `v`
+equation. With `α := 1 - v_H² = ε·b` and `ω² = ε - α²`, take the right
+eigenvector `q = (1, α - iω)` and normalise the left one by `⟨p, q⟩ = 1`.
+Kuznetsov's formula then reduces exactly to
+
+```
+l₁ = ε·(2b - 1 - ε·b²) / (2·ω³)        (for this q; × 1/|q|² scaling otherwise)
+```
+
+- **Sign (normalisation-invariant):** the Hopf is **subcritical** iff
+  `2b - 1 - ε·b² > 0` and supercritical iff it is `< 0`.
+- **Defaults:** `2b - 1 - ε·b² = 0.5488 > 0`. `l₁ = 1.049729` for the `q` above
+  and `0.971971` with `|q| = 1`. The default Hopf is therefore **subcritical**.
+
+**Hysteresis window.** Because the Hopf is subcritical, the onset of oscillation
+is abrupt (a relaxation cycle born in a canard explosion), not a small-amplitude
+`√(I - I_H)` branch. With the default parameters (RK4, `dt = 1e-3`) the audit
+observed:
+
+| `I` | start on the large cycle | start near the equilibrium |
+| --- | --- | --- |
+| `0.30` | converges to rest | converges to rest |
+| `0.32` | converges to rest | converges to rest |
+| `0.325` | keeps spiking | converges to rest |
+| `0.33` | keeps spiking | converges to rest |
+
+So there is a **bistability (hysteresis) window** with its lower edge (the fold of
+limit cycles) in `(0.320, 0.325)` and its upper edge at `I_H = 0.331281`.
+Consequently:
+
+- `I_H` is the current at which the **resting state loses stability**. It is
+  **not** the minimum current for sustained spiking, and the interval below `I_H`
+  contains sustained spiking from suitable initial conditions.
+- Results with `I` within about `0.02` of `I_H` depend on the initial condition,
+  and the cycle born at the lower edge is not captured by the linear analysis.
 
 ## 7. Stimulus protocol
 
@@ -216,12 +288,12 @@ report "no Hopf bifurcation" when `ε²·b > 1` or when no equilibrium is unstab
 - Reference scheme: **classical Runge–Kutta 4** with fixed step `dt`.
 - Default `dt = 1e-3`, which reproduces the reference periods in §9 to the digits
   shown.
-- Forward Euler is permitted only for `dt ≤ 2 / max|λ_fast|` with
-  `|λ_fast| ≈ |1 - v²|/ε + ε·b`. Along the reference limit cycle at `I = 0.5`
-  this bound is `max|λ_fast| ≈ 36.1`, i.e. **`dt < 0.055`** for numerical
-  stability — and that is only a stability bound, not an accuracy bound.
-  Prefer RK4 or an adaptive integrator; never use an Euler step larger than
-  `0.055` with the default parameters.
+- Forward Euler is **not** a supported reference scheme. If an implementation
+  offers it, cap `dt ≤ 0.01`. The heuristic stability bound `dt < 2/ρ`, with `ρ`
+  the spectral radius of the Jacobian of §6.1 along the trajectory, gives
+  `ρ_max ≈ 2.854` along the `I = 0.5` limit cycle, i.e. `dt < 0.70`; that is only
+  a stability bound, not an accuracy bound, and must not be published as a
+  recommended step. Prefer RK4 or an adaptive integrator.
 
 ### 8.2 Step update (RK4)
 
@@ -242,10 +314,13 @@ floating-point output on the same platform.
 A **spike** is an upward crossing of `v_th`:
 
 ```
-v(t_k) ≤ v_th < v(t_{k+1})
+v(t_k) < v_th ≤ v(t_{k+1})
 ```
 
-The spike time is reported as `t_{k+1}` (the first sample above threshold), not
+The strict inequality on `v(t_k)` means a trajectory that starts exactly at
+threshold (the default `v₀ = 0 = v_th`) does not report a spurious spike at
+`t₁`. The spike time is reported as `t_{k+1}` (the first sample at or above
+threshold), not
 linearly interpolated, and a refractory window of `1.0` time unit suppresses
 re-detections of the same upstroke. Sampling coarser than `v_th` crossing
 resolution will under-count spikes — event detection is only valid when `dt` is
@@ -261,18 +336,21 @@ inside the solver; any decimation happens at the presentation layer.
 
 All values below were produced with RK4, `dt = 1e-3`, from `(v₀, w₀) = (0, 0)`,
 with `a = 0.7`, `b = 0.8`, `ε = 0.08`. Equilibrium data (`v*`, `w*`, `T`, `D`,
-`λ`) are analytic; cycle data are the late-time (after `t = 200`) limit cycle.
+`λ`) are analytic (fast form of §3.1, Jacobian of §6.1); cycle data are the
+late-time (after `t = 200`) limit cycle. Cycle values were reproduced
+independently at `dt = 5e-4` with no change to any printed digit.
 
 Equilibria and local stability:
 
 | `I` | `v*` | `w*` | `T` | `D` | `λ±` | type |
 | --- | --- | --- | --- | --- | --- | --- |
-| `0.0` | `-1.19941` | `-0.62426` | `-5.5462` | `1.3509` | `-0.2553`, `-5.2909` | stable node (rest) |
-| `0.1` | — | — | `-2.94` | `1.20` | complex, `Re < 0` | stable focus |
-| `0.2` | `-1.06939` | `-0.46174` | `-1.8590` | `1.1149` | `-0.9295 ± 0.5009i` | stable focus |
-| `0.2949` | `-0.99741` | `-0.37176` | `≈ 0` | `0.9959` | `≈ ±0.9979i` | Hopf point |
-| `0.5` | `-0.80485` | `-0.13106` | `4.3388` | `0.7182` | `4.1664`, `0.1724` | unstable node |
-| `0.8` | `-0.27290` | `0.53387` | `11.5051` | `0.2596` | `11.4825`, `0.0226` | unstable node |
+| `0.0` | `-1.19941` | `-0.62426` | `-0.502580` | `0.108069` | `-0.251290 ± 0.211949i` | stable focus |
+| `0.1` | `-1.13751` | `-0.54689` | `-0.357934` | `0.0988118` | `-0.178967 ± 0.258423i` | stable focus |
+| `0.2` | `-1.06939` | `-0.46174` | `-0.207599` | `0.0891904` | `-0.103800 ± 0.280029i` | stable focus |
+| `0.2949` | `-0.99741` | `-0.37176` | `-0.0588226` | `0.0796686` | `-0.029411 ± 0.280720i` | stable focus (not Hopf) |
+| `0.331281` | `-0.96747` | `-0.33434` | `0` | `0.075904` | `±0.275507i` | Hopf (subcritical) |
+| `0.5` | `-0.80485` | `-0.13106` | `0.288220` | `0.0574579` | `0.144110 ± 0.191547i` | unstable focus |
+| `0.8` | `-0.27290` | `0.53387` | `0.861525` | `0.0207664` | `0.836706`, `0.0248192` | unstable node |
 
 Limit cycles (period, envelope, mean recovery):
 
@@ -283,19 +361,35 @@ Limit cycles (period, envelope, mean recovery):
 | `0.8` | `36.52` | `1.911` | `-1.933` | `0.771` |
 | `1.0` | `36.70` | `1.940` | `-1.903` | `1.026` |
 
+**Mean `w` definition:** the sample average of `w` over the output samples with
+`t ∈ (200, 400]` in a `T_end = 400` run. This is not a whole number of cycles; a
+whole-cycle average differs by up to `0.024` (e.g. `0.218` rather than `0.194` at
+`I = 0.35`), so implementations must use this definition when comparing.
+
 Note the characteristic FHN behaviour: as `I` rises past `I_H` the period
 *shortens* while the envelope saturates (fast upstroke, slow recovery plateau).
+`I = 0.35` sits just above `I_H`, inside the canard/relaxation regime; its period
+is well defined but sensitive to `I`.
 
 Acceptance tests for any implementation:
 
 1. `equilibrium(a=0.7, b=0.8, I=0.5)` returns `v* = -0.80485 ± 1e-4`.
-2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `I_H = 0.29486 ± 1e-4`.
-3. `Trace/Det` at that equilibrium match the table to `1e-3`.
+2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `I_H = 0.331281 ± 1e-4`.
+3. `Trace/Det` at the `I = 0.5` equilibrium are `T = 0.288220`, `D = 0.0574579`,
+   and match the stability table above to `1e-3` at every listed `I`.
 4. Simulating `I = 0.5` for `T = 400` with `dt = 1e-3` gives a mean limit-cycle
    period of `39.47 ± 0.05` and `v_max = 1.852 ± 0.005`.
-5. Simulating `I = 0.0` from `(0, 0)` converges to `(-1.19941, -0.62426)`
-   without oscillating (stable node) and produces zero spikes.
+5. Simulating `I = 0.0` from `(0, 0)` converges to `(-1.19941, -0.62426)` as a
+   stable focus (damped oscillation, `λ = -0.25129 ± 0.21195i`) and produces zero
+   spikes. `v` overshoots `v*` several times (7 in the audit run) before settling.
 6. Reproducibility: two runs with identical inputs return identical series.
+7. `first_lyapunov(a=0.7, b=0.8, ε=0.08)` is positive (subcritical Hopf) and
+   equals `0.97197 ± 1e-4` with the eigenvector normalised to `|q| = 1`.
+8. Hysteresis: with the defaults and `I = 0.33` (below `I_H`), a run started on
+   the large limit cycle keeps spiking, while a run started at the equilibrium
+   converges to rest with zero spikes.
+9. Spike rule: a run starting at `(0, 0)` with `v_th = 0` does not report a spike
+   at `t = dt`.
 
 ## 10. Implementation contract (NeuronLab API)
 
@@ -334,7 +428,7 @@ Rules:
 - `t_end / dt ≤ 10_000_000` unless the request asks for a coarser `dt`
   (resource guard); violations → HTTP `422`.
 - `spikes` follows §8.3. `period_estimate` is the mean inter-spike interval over
-  the last three spikes, or `null` for fewer than three spikes.
+  the last three spikes (i.e. two intervals), or `null` for fewer than three spikes.
 - The endpoint is pure: same request ⇒ same response, no server-side state.
 
 `GET /health` reports `{"status": "ok", "version": "<package version>"}`, which

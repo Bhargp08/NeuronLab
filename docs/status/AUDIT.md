@@ -1,10 +1,12 @@
 # NL-00 Phase 0 audit
 
-**Status:** draft for owner reconciliation. Not approved. NL-01 not started.
+**Status:** reconciled by the owner (01:16 UTC) on the basis of §6. NL-01 not
+started. The spec corrections of §6.6 are applied in a PR (engineer, Sonnet 5.5)
+and still need architect (Opus) re-verification before merge.
 **Date:** 2026-11-18
-**Scope of this document:** repository, engineering and non-math audit.
-The math verification and decision (§6) belong to the architect (Opus) and are
-**pending**; nothing in this file is a math verdict.
+**Scope of this document:** repository and engineering audit (§1–§5, §7–§9) and
+the architect's (Opus) math verdict (§6). The owner skipped the newer-spec
+comparison: this audit supersedes it.
 
 ## 1. Provenance and model
 
@@ -305,5 +307,9 @@ audit consisted of read-only inspection, one uv sync and two pytest runs.
 
 ## 9. Stop point
 
-No NL-01 work, no merge, no audit approval. Waiting for the architect (Opus) math
-turn and then owner reconciliation.
+The owner approved reconciliation of NL-00 on this basis. The engineer
+(Sonnet 5.5) applied the §6.6 corrections to `docs/math_spec.md` (now
+NL-FHN-1.1) in a pull request, including a note on the subcritical Hopf and the
+hysteresis window. No NL-01 work and no merge until the architect (Opus)
+re-verifies the corrected spec. The independent non-Anthropic review (§7) and the
+spend figure (§8) remain open.
