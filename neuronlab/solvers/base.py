@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol, Tuple, runtime_checkable
+from typing import Any, Callable, List, Optional, Protocol, Tuple, runtime_checkable
 
 import numpy as np
 
@@ -17,12 +17,19 @@ class Result:
 
     ``t`` has shape ``(n,)`` and ``y`` has shape ``(n, m)`` (time-major). ``nfev`` counts
     right-hand-side calls (not components). ``status`` is ``0`` when ``t1`` was reached.
+
+    Only adaptive RK45 fills the optional fields: ``t_events[i]`` / ``y_events[i]`` hold the times
+    (increasing) and states ``(k_i, m)`` of event function ``i`` (``None`` unless ``events`` was
+    given), and ``sol`` is the dense-output callable (``None`` unless ``dense_output=True``).
     """
 
     t: np.ndarray
     y: np.ndarray
     nfev: int
     status: int
+    t_events: Optional[List[np.ndarray]] = None
+    y_events: Optional[List[np.ndarray]] = None
+    sol: Optional[Callable[..., np.ndarray]] = None
 
 
 @runtime_checkable
