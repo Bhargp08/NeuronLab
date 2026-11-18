@@ -13,6 +13,8 @@ Provisional contract (see the PR description for the decisions table and open qu
   The attributes' values when ``events`` is not given are not specified by these tests.
 * ``dense_output=True`` adds ``Result.sol``, callable ``sol(t)``: scalar ``t`` -> shape ``(m,)``,
   1-D array ``t`` -> shape ``(len(t), m)``; ``t`` outside ``[t0, t1]`` raises ``ValueError``.
+* Open (see PR decisions table): g exactly 0 at a node or at t0; ``sol`` outside [t0, t1] raises
+  here (SciPy extrapolates); whether RK45 also takes the NL-04 ``event_hook``.
 * Observation must not change the integration: accepted ``t``/``y`` are BYTE-identical and
   ``nfev`` identical with the options off or on (the event/dense machinery calls ``f`` zero extra
   times; ``g`` is the caller's own function and is not counted in ``nfev``).
@@ -103,7 +105,7 @@ def test_baseline_fixture_provenance_recorded():
 
 
 @pytest.mark.parametrize("name", CASE_NAMES)
-def test_controller_growth_and_shrink_bounds(name):
+def test_controller_step_growth_is_capped_at_10x(name):
     """Controller (safety 0.9, factors in [0.2, 10]): an accepted step never grows by more than 10x."""
     res, _ = run(name)
     h = np.diff(res.t)
@@ -206,15 +208,50 @@ def test_event_decay_matches_closed_form_ln2():
     assert res.t_events[0] == pytest.approx([math.log(2.0)], abs=1e-7)
 
 
+def rejected_attempts():
+    """``(t_start, t_end, y_start, y_end)`` of every rejected attempt of the stiffish case (events OFF).
+
+    Derived from the recorded f calls: each attempt makes 6 calls after the initial one (and the
+    optional starting-step probe); an attempt whose final stage time is not an accepted node was
+    rejected. y_end is the trial state at that stage (FSAL: the proposed y_new).
+    """
+    f, span, y0, opts = CASES["stiffish"]
+    log = []
+
+    def spy(t, y):
+        log.append((t, float(y[0])))
+        return f(t, y)
+
+    res = RK45().solve(spy, span, np.array(y0), **opts)
+    calls = log[1 + (res.nfev - 1) % 6:]
+    nodes = {float(t): float(v) for t, v in zip(res.t, res.y[:, 0])}
+    out = []
+    for i in range(0, len(calls), 6):
+        t_end, y_end = calls[i + 5]
+        if t_end not in nodes:
+            # the attempt starts at the last accepted node before its first stage
+            t_start = float(res.t[np.searchsorted(res.t, calls[i][0]) - 1])
+            out.append((t_start, t_end, nodes[t_start], y_end))
+    return out
+
+
+def test_rejected_step_really_crosses_the_event_level():
+    """Guard for the test below: a rejected trial step brackets y = -0.04 (so a buggy solver that
+    reports events on rejected attempts would be caught), and the accepted path crosses it once."""
+    rej = rejected_attempts()
+    assert len(rej) >= 1
+    assert any((y0 + 0.04) * (y1 + 0.04) < 0 for _, _, y0, y1 in rej)
+
+
 def test_event_across_rejected_steps_matches_reference():
     """Rejected attempts must not produce events; located times match a DOP853 reference."""
+    level = -0.04
     f, span, y0, opts = CASES["stiffish"]
-    res = RK45().solve(f, span, np.array(y0), **opts, events=threshold(0.5))
+    res = RK45().solve(f, span, np.array(y0), **opts, events=threshold(level))
     assert attempts(res) > len(res.t) - 1  # this run really had rejections
-    ref = solve_ivp(f, span, y0, method="DOP853", rtol=1e-12, atol=1e-13, events=threshold(0.5))
-    assert len(res.t_events[0]) == len(ref.t_events[0]) == 2
-    assert res.t_events[0] == pytest.approx(ref.t_events[0], abs=1e-5)
-    assert np.all(np.diff(res.t_events[0]) > 0)
+    ref = solve_ivp(f, span, y0, method="DOP853", rtol=1e-12, atol=1e-13, events=threshold(level))
+    assert len(res.t_events[0]) == len(ref.t_events[0]) == 1  # not 2: no event from the rejected trial
+    assert res.t_events[0] == pytest.approx(ref.t_events[0], abs=1e-5)  # ~1.630812
 
 
 def test_events_multiple_functions_return_one_entry_each_in_order():
@@ -291,6 +328,8 @@ def test_observation_on_equals_off_bit_for_bit_and_equals_captured_baseline(name
         assert r.y.tobytes() == y.tobytes()
         assert r.nfev == nfev and r.status == status
     assert calls_on == calls_off == nfev  # no extra f calls for dense output / event location
+    if name == "ramp" and "events" in extra and not isinstance(extra["events"], list) and extra["events"] is not never:
+        assert len(on.t_events[0]) == 1  # the firing case really fired (non-vacuous)
     assert on.t[-1] == CASES[name][1][1]  # non-terminal: reaches t1
 
 
