@@ -46,7 +46,7 @@ def _initial_step(f0, f, t0, y0, t1, rtol, atol) -> Tuple[float, int]:
     d0, d1 = _scaled_rms(y0, scale), _scaled_rms(f0, scale)
     h0 = 1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1
     h0 = min(h0, t1 - t0)
-    if not h0 > 0.0:  # underflow from a huge derivative: let the main loop shrink from here
+    if not h0 > 0.0:  # underflow from a huge derivative: the main loop's step-too-small check then returns status 1
         return float(np.finfo(float).tiny), 0
     f1 = np.asarray(f(t0 + h0, y0 + h0 * f0), dtype=np.float64)
     d2 = _scaled_rms(f1 - f0, scale) / h0
@@ -72,7 +72,11 @@ class RK45:
         atol: float = 1e-9,
         max_steps: int = 10_000_000,
     ) -> Result:
-        """Integrate to ``t1``; ``max_steps`` bounds step attempts, including rejected ones."""
+        """Integrate to ``t1``; ``max_steps`` bounds step attempts, including rejected ones.
+
+        ``atol`` must be > 0 when any component starts at 0 and has a non-zero derivative: a
+        purely relative tolerance has no meaning at zero, so the run returns ``status`` 1.
+        """
         if not (rtol > 0.0 and math.isfinite(rtol)):
             raise ValueError("rtol must be positive and finite")
         if not (atol >= 0.0 and math.isfinite(atol)):
