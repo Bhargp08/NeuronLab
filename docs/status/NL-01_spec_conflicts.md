@@ -13,7 +13,7 @@ Items marked **HOLD** are not acted on until the owner decides.
 | G1 | Handoff §3.1, NL-01: model **Composer 2.5**; reviewer Sonnet. Rubric: Sonnet implements, Opus verifies math. | The engineer must run **Claude Sonnet**; this session does. | Current gate followed. Composer 2.5 not used. |
 | G2 | Handoff §3.1: reviewer must be a different model; Sonnet code is reviewed by Opus (numerical) or Composer 2.5/Sonnet (other). Phase 3 §3.5/4.5/5.5 assign Gemini Pro as cross-checker and Grok as "manager". | Future code PRs need independent **non-Anthropic Grok** review before approval; Opus adjudicates any math. | Grok review required. The engineer cannot obtain it (integrations permission is off). Gemini/Composer sign-offs are not accepted as a substitute. **HOLD** who runs it. |
 | G3 | Handoff §3.1: Host runs on "GPT via Codex"; Phase 3 §3.5 uses Freebuff (tests) and Cursor (implementation). | This is a Party team chat with a Sonnet engineer. | Tool roles in the documents are historical; no Freebuff/Cursor work is assumed. |
-| G4 | Handoff §3.3: failing-test suite ("red") needs approval before implementation. | Same (brief: follow failing-test approval checkpoints). | `tests/test_params_present.py` is committed red on branch `nl-01-params-red` (no PR); `params.py` and `scripts/allen_fetch.py` wait for approval. |
+| G4 | Handoff §3.3: failing-test suite ("red") needs approval before implementation. | Same (brief: follow failing-test approval checkpoints). | `tests/test_params_present.py` was committed red on `nl-01-params-red`; the owner approved it (03:11 UTC), then `params.py` and `scripts/allen_fetch.py` were added on PR #4. |
 
 ## 2. Conflicts with the repository
 
