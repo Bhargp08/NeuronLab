@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
 from .base import RHS, Result
-from .fixed import integrate_fixed
+from .fixed import EventHook, integrate_fixed
 
 
 def _step(f: RHS, t: float, y: np.ndarray, h: float) -> np.ndarray:
@@ -21,5 +21,13 @@ def _step(f: RHS, t: float, y: np.ndarray, h: float) -> np.ndarray:
 class RK4:
     """Classical RK4 with weights 1/6, 1/3, 1/3, 1/6."""
 
-    def solve(self, f: RHS, t_span: Tuple[float, float], y0: np.ndarray, *, dt: float) -> Result:
-        return integrate_fixed(_step, 4, f, t_span, y0, dt)
+    def solve(
+        self,
+        f: RHS,
+        t_span: Tuple[float, float],
+        y0: np.ndarray,
+        *,
+        dt: float,
+        event_hook: Optional[EventHook] = None,
+    ) -> Result:
+        return integrate_fixed(_step, 4, f, t_span, y0, dt, event_hook)
