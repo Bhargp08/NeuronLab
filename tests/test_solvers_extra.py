@@ -46,3 +46,37 @@ def test_tiny_span_takes_one_step_and_reaches_t1(t1, dt):
     for solver in (Euler(), RK4()):
         res = solver.solve(lambda t, y: -y, (0.0, t1), np.array([1.0]), dt=dt)
         assert len(res.t) == 2 and res.t[-1] == t1 and res.status == 0
+
+
+def test_rk45_non_finite_initial_derivative_returns_status_1_without_raising():
+    res = RK45().solve(lambda t, y: np.full_like(y, np.inf), (0.0, 1.0), np.array([1.0]))
+    assert res.status == 1 and res.t.tolist() == [0.0] and res.nfev == 1
+
+
+def test_rk45_nan_rhs_fails_fast_within_max_steps():
+    calls = []
+
+    def f(t, y):
+        calls.append(t)
+        return np.full_like(y, np.nan)
+
+    res = RK45().solve(f, (0.0, 1.0), np.array([1.0]), max_steps=20)
+    assert res.status == 1 and len(calls) <= 2
+
+
+def test_rk45_rhs_finite_only_at_t0_fails_without_raising():
+    def f(t, y):
+        return np.ones_like(y) if t == 0.0 else np.full_like(y, np.inf)
+
+    res = RK45().solve(f, (0.0, 1.0), np.array([1.0]), max_steps=50)
+    assert res.status == 1 and res.t[-1] < 1.0
+
+
+def test_rk45_zero_atol_zero_state_zero_rhs_completes_quickly():
+    res = RK45().solve(lambda t, y: np.zeros_like(y), (0.0, 1.0), np.array([0.0]), atol=0.0, max_steps=50)
+    assert res.status == 0 and res.t[-1] == 1.0 and res.nfev < 100
+
+
+def test_rk45_huge_derivative_does_not_raise():
+    res = RK45().solve(lambda t, y: np.full_like(y, 1e308), (0.0, 1.0), np.array([1.0]), max_steps=50)
+    assert res.status in (0, 1)
