@@ -43,3 +43,4 @@ source = ["neuronlab", "apps/api/src/neuronlab_api"]
 
 [tool.coverage.report]
 skip_empty = true
+fail_under = 85
