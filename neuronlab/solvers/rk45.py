@@ -61,6 +61,7 @@ class RK45:
         atol: float = 1e-9,
         max_steps: int = 10_000_000,
     ) -> Result:
+        """Integrate to ``t1``; ``max_steps`` bounds step attempts, including rejected ones."""
         if not (rtol > 0.0 and math.isfinite(rtol)):
             raise ValueError("rtol must be positive and finite")
         if not (atol >= 0.0 and math.isfinite(atol)):

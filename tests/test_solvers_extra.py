@@ -35,3 +35,14 @@ def test_rk45_non_finite_rhs_shrinks_step_then_fails():
 def test_non_finite_span_rejected(span):
     with pytest.raises(ValueError):
         Euler().solve(lambda t, y: -y, span, np.array([1.0]), dt=0.1)
+
+
+@pytest.mark.parametrize(
+    "t1, dt", [(1e-12, 1e-2), (5e-10, 1.0), (1e-9, 1.0)], ids=["1e-12", "5e-10", "1e-9"]
+)
+def test_tiny_span_takes_one_step_and_reaches_t1(t1, dt):
+    from neuronlab.solvers import RK4
+
+    for solver in (Euler(), RK4()):
+        res = solver.solve(lambda t, y: -y, (0.0, t1), np.array([1.0]), dt=dt)
+        assert len(res.t) == 2 and res.t[-1] == t1 and res.status == 0

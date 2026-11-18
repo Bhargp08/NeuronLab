@@ -15,10 +15,11 @@ _RATIO_TOL = 1e-9
 
 
 def n_steps(span: float, dt: float) -> int:
-    """Grid rule: ``r = span/dt``; ``round(r)`` if within ``1e-9*max(1, r)`` of it, else ``ceil(r)``."""
+    """Grid rule: ``r = span/dt``; ``round(r)`` if within ``1e-9*max(1, r)`` of it, else ``ceil(r)``; at least 1."""
     r = span / dt
     n = round(r)
-    return n if abs(r - n) <= _RATIO_TOL * max(1.0, r) else math.ceil(r)
+    n = n if abs(r - n) <= _RATIO_TOL * max(1.0, r) else math.ceil(r)
+    return max(1, n)  # a tiny span still takes one (shortened) step
 
 
 def integrate_fixed(
