@@ -91,7 +91,7 @@ class _Segment:
 
 
 class _Dense:
-    """``sol(t)``: scalar -> ``(m,)``, 1-D array -> ``(len(t), m)``; outside ``[t0, t1]`` is a ``ValueError``."""
+    """``sol(t)``: scalar -> ``(m,)``, 1-D array -> ``(len(t), m)``; outside ``[t0, t[-1]]`` (the last accepted time) is a ``ValueError``."""
 
     def __init__(self, segments: List[_Segment], t0: float, t1: float, y0: np.ndarray):
         self._seg, self._t0, self._t1, self._y0 = segments, t0, t1, y0
@@ -149,7 +149,7 @@ def _result(t, y, nfev, status, fns, t_ev, y_ev, dense, segments, t0, t1, y0) ->
         t=t, y=y, nfev=nfev, status=status,
         t_events=[np.array(v, dtype=np.float64) for v in t_ev] if fns is not None else None,
         y_events=[np.array(v, dtype=np.float64).reshape(len(v), m) for v in y_ev] if fns is not None else None,
-        sol=_Dense(segments, t0, t1, y0) if dense else None,
+        sol=_Dense(segments, t0, float(t[-1]), y0) if dense else None,
     )
 
 
@@ -177,7 +177,8 @@ class RK45:
         along the accepted trajectory, located on the dense-output interpolant (bisection); an
         optional ``g.direction`` of ``+1``/``-1`` keeps only rising/falling crossings. A crossing is
         a strict sign change within a step, or ``g == 0`` at a step end reached from a non-zero
-        value (then the event time is that node); ``g`` is never an event at ``t0`` or when a step
+        value (then the event time is that node), so two crossings inside one step are missed (as in
+        SciPy); ``g`` is never an event at ``t0`` or when a step
         starts at ``g == 0``. Events are non-terminal and never alter the trajectory. ``dense_output``
         adds ``Result.sol``. Neither option adds right-hand-side calls to ``nfev`` (``g`` calls are not
         counted), and rejected attempts never produce events.
