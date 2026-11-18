@@ -276,9 +276,9 @@ RK4, `dt = 1e-3`, `t_end = 600`, not rigorous fold locations: lower edge in
 **oscillatory**: trajectories settle onto a limit cycle (see §9). `I_H⁺` lies
 inside the admissible range `I ≤ 2` of §4, so it must not be ignored.
 Implementations must expose **both** `I_H⁻` and `I_H⁺` for arbitrary parameters
-(`hopf_current` returns the pair) rather than hard-coding `0.331281`/`1.418719`,
-and must report "no Hopf bifurcation" when `ε·b ≥ 1` or `ε·b² ≥ 1` (the
-transversality condition then also fails). The phrase "when no equilibrium is
+(`hopf_points(params)` returns a tuple of two `HopfPoint` records, lower then upper) rather than hard-coding `0.331281`/`1.418719`,
+and must report "no Hopf bifurcation" when `ε·b ≥ 1` or `ε·b² ≥ 1` (there is no complex pair crossing the
+imaginary axis, so no Hopf point). The phrase "when no equilibrium is
 unstable" is **not** a condition. A Hopf current outside `[-1, 2]` is still
 returned but flagged as outside the supported range of §4 (for example
 `I_H⁺ = 4.959902` at `b = 0.3`). If `l₁ = 0` (for example at the Bautin point
@@ -313,8 +313,10 @@ observed:
 | `0.325` | keeps spiking | converges to rest |
 | `0.33` | keeps spiking | converges to rest |
 
-So there is a **bistability (hysteresis) window** with its lower edge (the fold of
-limit cycles) in `(0.320, 0.325)` and its upper edge at `I_H = 0.331281`.
+So there is a **bistability (hysteresis) window** with its upper edge at
+`I_H = 0.331281`. The lower edge lies in `(0.320, 0.325)` in this table; §6.3 gives the
+tighter bracket `(0.324, 0.325)`. These edges are RK4, `dt = 1e-3`, `t_end = 600`
+finite-horizon persistence observations, not rigorous fold locations.
 Consequently:
 
 - `I_H` is the current at which the **resting state loses stability**. It is
@@ -329,7 +331,8 @@ second hysteresis window lies just above `I_H⁺`. Observed (RK4, `dt = 1e-3`,
 from `(0, 0)`): at `I = 1.40`, `1.42` and `1.425` the neuron keeps spiking; at
 `I = 1.43` it settles to rest, and at `I = 1.45` it rests at `v ≈ 0.993`
 (depolarisation block). The upper edge of the window therefore lies in
-`(1.425, 1.430)`, and results with `I` between `I_H⁺` and about `1.43` depend on
+`(1.425, 1.430)` in this finite-horizon observation (§6.3 gives the tighter bracket
+`(1.425, 1.427)`; neither is a rigorous fold location), and results with `I` between `I_H⁺` and about `1.43` depend on
 the initial condition.
 
 ## 7. Stimulus protocol
@@ -444,7 +447,7 @@ is well defined but sensitive to `I`.
 Acceptance tests for any implementation:
 
 1. `equilibrium(a=0.7, b=0.8, I=0.5)` returns `v* = -0.80485 ± 1e-4`.
-2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `(I_H⁻, I_H⁺) = (0.331281, 1.418719)`, each `± 1e-4`.
+2. `hopf_points(FHNParams(a=0.7, b=0.8, epsilon=0.08))` returns a tuple of two `HopfPoint` records whose `I` fields are `(I_H⁻, I_H⁺) = (0.331281, 1.418719)`, each `± 1e-4`.
 3. `Trace/Det` at the `I = 0.5` equilibrium are `T = 0.288220`, `D = 0.0574579`,
    and match the stability table above to `1e-3` at every listed `I`.
 4. Simulating `I = 0.5` for `T = 400` with `dt = 1e-3` gives a mean limit-cycle
