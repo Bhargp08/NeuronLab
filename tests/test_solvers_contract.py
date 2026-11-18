@@ -236,12 +236,12 @@ def test_module_vectorized_equals_scalar_solves_bit_for_bit(solver_spec):
     y0 = np.linspace(1.0, 2.0, 1000)
     big = solver.solve(lambda t, y: -lam * y, (0.0, 1.0), y0, dt=0.01)
     assert big.y.shape == (101, 1000)
-    for i in (0, 1, 499, 998, 999):
+    for i in range(1000):  # every component, not a sample
         li = lam[i : i + 1]
         small = solver.solve(lambda t, y: -li * y, (0.0, 1.0), y0[i : i + 1], dt=0.01)
         assert np.array_equal(big.t, small.t)
         assert np.array_equal(big.y[:, i], small.y[:, 0])
-    assert big.nfev == small.nfev  # nfev counts RHS calls, not components
+        assert big.nfev == small.nfev  # nfev counts RHS calls, not components
 
 
 def test_reference_vectorized_decay_matches_closed_form():
