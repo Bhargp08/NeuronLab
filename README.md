@@ -13,6 +13,7 @@ neuronlab/lang/           .neuron model description language (Lark grammar, AST,
 examples/                 example .neuron models
 tests/                    language tests
 docs/math_spec.md         FitzHugh-Nagumo model spec (normative)
+docs/reference/canonical_parameters.md  HH / Izhikevich / FHN presets and Allen retrieval (from issue #26)
 pyproject.toml            uv workspace root, shared dev deps, pytest config
 .github/workflows/ci.yml  CI on Python 3.10
 ```
@@ -61,3 +62,9 @@ reproduce.
 `.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
 it installs uv with CPython 3.10, runs `uv sync --frozen --all-packages` and then
 `pytest`. The lockfile (`uv.lock`) is committed, so CI never re-resolves.
+
+## Tests, slow marker and coverage
+
+`pytest` runs with coverage (`--cov`, branch) and deselects tests marked `slow`.
+Run them with `uv run --all-packages pytest -m slow`, or everything with
+`-m 'slow or not slow'`. Markers are strict: register new ones in `pyproject.toml`.
