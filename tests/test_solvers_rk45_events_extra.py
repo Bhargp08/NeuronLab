@@ -41,3 +41,14 @@ def test_failed_run_still_returns_event_fields():
     res = RK45().solve(lambda t, y: np.array([np.nan]), (0, 1), np.array([0.0]),
                        events=lambda t, y: y[0] - 1, dense_output=True)
     assert res.status == 1 and len(res.t_events[0]) == 0 and res.sol(0.0)[0] == 0.0
+
+
+def test_dense_output_of_failed_run_stops_at_last_accepted_time():
+    res = RK45().solve(lambda t, y: -y, (0.0, 10.0), np.array([1.0]), max_steps=3, dense_output=True)
+    assert res.status == 1 and res.t[-1] < 10.0
+    assert res.sol(res.t[-1]) == pytest.approx(res.y[-1], abs=1e-12)
+    with pytest.raises(ValueError):
+        res.sol(9.0)
+    nostep = RK45().solve(lambda t, y: np.array([np.nan]), (0, 1), np.array([0.0]), dense_output=True)
+    with pytest.raises(ValueError):
+        nostep.sol(0.5)
