@@ -6,13 +6,13 @@
 where they differ from the current session gates, the repository, or each other.
 Items marked **HOLD** are not acted on until the owner decides.
 
-## 1. Conflicts with current gates (HOLD for owner decision)
+## 1. Conflicts with current gates (G1–G3 resolved; see rows)
 
 | # | Handoff / Phase 3 says | Current gate (NL-01 brief) | Treatment |
 |---|---|---|---|
-| G1 | Handoff §3.1, NL-01: model **Composer 2.5**; reviewer Sonnet. Rubric: Sonnet implements, Opus verifies math. | The engineer must run **Claude Sonnet**; this session does. | Current gate followed. Composer 2.5 not used. |
-| G2 | Handoff §3.1: reviewer must be a different model; Sonnet code is reviewed by Opus (numerical) or Composer 2.5/Sonnet (other). Phase 3 §3.5/4.5/5.5 assign Gemini Pro as cross-checker and Grok as "manager". | Future code PRs need independent **non-Anthropic Grok** review before approval; Opus adjudicates any math. | Grok review required. The engineer cannot obtain it (integrations permission is off). Gemini/Composer sign-offs are not accepted as a substitute. **HOLD** who runs it. |
-| G3 | Handoff §3.1: Host runs on "GPT via Codex"; Phase 3 §3.5 uses Freebuff (tests) and Cursor (implementation). | This is a Party team chat with a Sonnet engineer. | Tool roles in the documents are historical; no Freebuff/Cursor work is assumed. |
+| G1 | Handoff §3.1, NL-01: model **Composer 2.5**; reviewer Sonnet. Rubric: Sonnet implements, Opus verifies math. | The engineer must run **Claude Sonnet**; this session does. | **Resolved, owner approval 2026-11-18 04:37 UTC (via the Host).** Sonnet 5.5 implements; the NL-01 Sonnet work is ratified; the cheapest suitable model does separately scoped docs and chores. The handoff's Composer 2.5 assignment is superseded. |
+| G2 | Handoff §3.1: reviewer must be a different model; Sonnet code is reviewed by Opus (numerical) or Composer 2.5/Sonnet (other). Phase 3 §3.5/4.5/5.5 assign Gemini Pro as cross-checker and Grok as "manager". | Future code PRs need independent **non-Anthropic Grok** review before approval; Opus adjudicates any math. | **Resolved, owner approval 2026-11-18 04:37 UTC (via the Host).** Code PRs need an independent non-Anthropic review by Grok 4.7, plus Opus mathematical and numerical verification where math is involved; the Host coordinates who runs each review. Gemini and Composer sign-offs are superseded. |
+| G3 | Handoff §3.1: Host runs on "GPT via Codex"; Phase 3 §3.5 uses Freebuff (tests) and Cursor (implementation). | This is a Party team chat with a Sonnet engineer. | **Resolved, owner approval 2026-11-18 04:37 UTC (via the Host).** The Host coordinates, Sonnet writes tests and code, Opus does the math and Grok reviews. The historical assignments (GPT via Codex as Host, Freebuff for tests, Cursor for implementation, Gemini as cross-checker, Grok as "manager") are superseded. Red-test checkpoints are retained (G4). |
 | G4 | Handoff §3.3: failing-test suite ("red") needs approval before implementation. | Same (brief: follow failing-test approval checkpoints). | `tests/test_params_present.py` was committed red on `nl-01-params-red`; the owner approved it (03:11 UTC), then `params.py` and `scripts/allen_fetch.py` were added on PR #4. |
 
 ## 2. Conflicts with the repository
@@ -21,8 +21,8 @@ Items marked **HOLD** are not acted on until the owner decides.
 |---|---|---|---|
 | R1 | Layout `packages/engine/neuronlab/...`, `tests/engine/...` (handoff §4.1, Phase 3 §2.1, C4) | Package is `neuronlab/` at the repo root; tests are in `tests/` and `apps/*/tests` | Repo layout wins (handoff §4 rule). Proposed: `neuronlab/models/params.py`, `scripts/allen_fetch.py`, `tests/test_params_present.py`. |
 | R2 | Branch `nl/<id>-<slug>`, Conventional Commits, PR title `[NL-xx] ...` | Session branches are `ab/<timestamp>-<id>`; commit subjects are plain sentences | Repo convention followed; PR #4 title uses the `NL-01:` prefix. |
-| R3 | Coverage target ≥ 85% on `packages/engine` | `--cov` over `neuronlab` and `neuronlab_api` is now configured; current total 100% | `fail_under = 85` added. "No PR lowers it by more than 1 point" is not enforced; needs a decision on a baseline mechanism. |
-| R4 | Handoff §2.1 / Phase 3 §0 compare against `I_H ≈ 0.29486`, Euler `dt < 0.055` | Merged `docs/math_spec.md` is **NL-FHN-1.1**: `I_H = 0.331281`; NL-00 AUDIT §6 already corrected the spec | Both documents are stale on these numbers. NL-02 must reconcile; not touched here. **Math: needs Opus verification before any PR approval that depends on it.** |
+| R3 | Coverage target ≥ 85% on `packages/engine` | `--cov` over `neuronlab` and `neuronlab_api` is now configured; current total 100% | **Resolved, owner approval 2026-11-18 04:37 UTC (via the Host).** Engine (`neuronlab/`) coverage must be ≥ 85% with no drop of more than 1 percentage point against the merge-base under identical coverage settings; API (`neuronlab_api`) coverage is measured and reported separately. The existing combined `fail_under = 85` stays but does not by itself prove R3. No CI change. |
+| R4 | Handoff §2.1 / Phase 3 §0 compare against `I_H ≈ 0.29486`, Euler `dt < 0.055` | Merged `docs/math_spec.md` is **NL-FHN-1.1**: `I_H = 0.331281`; NL-00 AUDIT §6 already corrected the spec | **Resolved by NL-02 (Issue #27).** Superseded: `I_H ≈ 0.29486`, `dt < 0.055` and the cycle test "1.1× diverges". `docs/math_spec.md` is now NL-FHN-1.2; see its §12. Oracle: `tests/test_fhn_math_spec.py`, `neuronlab/models/fhn_math.py`. |
 | R5 | Handoff §2: "Phase 2 ... 72 tests", "uv monorepo" | Confirmed: 72 passed on `main` | Consistent. |
 
 ## 3. Differences between the two documents and Issue #26

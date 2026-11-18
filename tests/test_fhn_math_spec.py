@@ -720,7 +720,7 @@ def test_module_item10_cycle_stiffness_heuristic(fhn, P, reference_cycle):
 # =======================================================================================
 
 
-def test_reference_item11_euler_period_matches_dop853(reference_cycle):
+def test_reference_item11_empirical_euler_period_matches_dop853(reference_cycle):
     """Empirical (I = 0.5, from (0, 0), t_end = 400, dt = 0.01): Euler period vs DOP853 to +-0.05."""
     t, v, _w = reference_cycle
     reference_period = mean_period(upward_zero_crossings(t, v, 200.0))
@@ -1014,3 +1014,27 @@ def test_module_item15_defective_marginal_map(fhn):
     m = np.eye(2) + 2.0 * np.array(DEFECTIVE_J)
     assert np.linalg.norm(np.linalg.matrix_power(m, 1000), 2) > 1900.0  # oracle 2000.0
     assert fhn.euler_linear_stable(DEFECTIVE_J, 1.8) is True
+
+
+# =======================================================================================
+# Extra contract checks (additive; they do not change any oracle literal or tolerance)
+# =======================================================================================
+
+
+@pytest.mark.parametrize("bad", ["0.1", None, True])
+def test_module_item14_non_numeric_input_rejected(fhn, P, bad):
+    with pytest.raises(ValueError):
+        fhn.equilibria(P, bad)
+
+
+def test_module_item14_first_lyapunov_input_validation(fhn, P):
+    with pytest.raises(ValueError):
+        fhn.first_lyapunov(P, normalisation="other")
+    with pytest.raises(ValueError):
+        fhn.first_lyapunov(fhn.FHNParams(a=A, b=2.0, epsilon=0.25))  # eps b^2 = 1: omega not real
+
+
+@pytest.mark.parametrize("bad", [[[1.0, 2.0]], 3.0, [[1.0, math.nan], [0.0, 1.0]]])
+def test_module_item14_malformed_jacobian_rejected(fhn, bad):
+    with pytest.raises(ValueError):
+        fhn.euler_map_spectral_radius(bad, 0.1)
