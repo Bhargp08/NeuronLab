@@ -233,6 +233,9 @@ l₁ = ε·(2b - 1 - ε·b²) / (2·ω³)
   `t ∈ [400, 600]` it produced 11 and 12 spikes, with `v ∈ [-1.99, 1.73…1.76]`.
   A start near the equilibrium converges to rest. At `I = 0.32` and `I = 0.30`,
   both starts converge to rest.
+- **Correction (2026-11-18, NL-02):** "11 and 12 spikes" were counted over
+  `t ∈ [0, 600]`. Over `t ∈ [400, 600]` the same runs have 4 spikes each. The text
+  above is kept as the historical record.
 - **Consequence:** there is a **bistability/hysteresis window** with a lower edge
   in `(0.320, 0.325)` (the fold of cycles) and an upper edge at `I_H`. The onset
   of oscillation is abrupt (relaxation cycle with canard explosion), not a

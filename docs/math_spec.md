@@ -1,6 +1,16 @@
 # FitzHugh–Nagumo Math Spec
 
-**Spec ID:** NL-FHN-1.1 · **Draft:** Opus 5.5 · **Revision:** Sonnet 5.5, per the NL-00 audit and the architect's PR #3 review (`docs/status/AUDIT.md` §6) · **Status:** normative for `NeuronLab` model code once re-verified by the architect (Opus)
+**Spec ID:** NL-FHN-1.2 · **Draft:** Opus 5.5 · **Revision:** Sonnet 5.5, per the NL-00 audit and the architect's PR #3 review (`docs/status/AUDIT.md` §6) · **Status:** normative for `NeuronLab` model code once re-verified by the architect (Opus)
+
+**Changes from NL-FHN-1.1 (NL-02, Issue #27):** form B is defined and kept
+distinct from §3.2 (§3.2); the discriminant convention and repeated-root case are
+stated (§5.2); the §6.2 classification describes the linearised spectrum only,
+with non-hyperbolic labels; §6.3 gives the general no-Hopf conditions, the
+`l₁ = 0` candidate status and states the hysteresis edges as finite-horizon
+brackets; §8.1 separates the rigorous linear Euler bound, the cycle stiffness
+heuristic and the accuracy cap; §9 notes the rounding of the `0.331281` row and
+replaces the overshoot count in test 5; §12 records which handoff constants are
+superseded. The oracle module is `neuronlab/models/fhn_math.py`.
 
 **Changes from NL-FHN-1.0:** the linear-stability layer (§6) is corrected to the
 Jacobian of §3.1 (the Hopf current is `I_H = 0.331281`, not `0.29486`); Cardano
@@ -75,6 +85,13 @@ dv/dt = v - v³/3 - w + I
 Both forms are algebraically identical with `τ = 1/ε` (no time rescaling is
 involved); **all numbers in this document use the fast form of §3.1.**
 
+**Form B (rescaled field).** The handoff and Phase 3 §0 also use the field
+`F_B = F_A/ε`, i.e. `dv/dt = (v - v³/3 - w + I)/ε`, `dw/dt = v + a - b·w`. This is
+**not** §3.2. Under form B `J_B = J_A/ε`: the trace and eigenvalues scale by `1/ε` and
+the determinant by `1/ε²` (at the Hopf point `D_B = 11.86`, whereas
+`D = ω² = 0.075904` is form A only). Equilibria, `I_H` and the Euler map are
+unchanged, with `dt_A = dt_B/ε`, so the form A bound `dt*` becomes `ε·dt*` in form B.
+
 ### 3.3 Interpretation
 
 - `v - v³/3` is the cubic fast nullcline: negative slope (regenerative,
@@ -138,8 +155,13 @@ and then `w* = (v* + a)/b`.
 
 Consequences (all used by the implementation):
 
-- **Cardano discriminant** `Δ = -4p³ - 27q²`. Three distinct real roots exist iff
-  `Δ > 0`, which requires `p < 0`, i.e. `b > 1`.
+- **Cardano discriminant** `Δ = -4p³ - 27q²` (the sign opposite to the
+  `4p³ + 27q²` convention). Three distinct real roots exist iff `Δ > 0`, which
+  requires `p < 0`, i.e. `b > 1`; `Δ < 0` gives one real root. `Δ = 0` is a repeated
+  root: for `p ≠ 0` the simple root is `3q/p` and the double root `-3q/(2p)`; for
+  `p = q = 0` the triple root is `0`. A repeated root is reported once and always has
+  `φ'(v) = 0`, hence `D = 0` (a saddle-node point). Implementations treat `Δ` as zero
+  when `|Δ| ≤ 1e-12·max(|4p³|, |27q²|)`, or when `|p|` and `|q|` are both below `1e-15`.
 - Therefore for `b ≤ 1` (which includes the default `b = 0.8`) the equilibrium is
   **unique for every `I`**: `p ≥ 0` forces `v³ + p·v` to be strictly increasing,
   so `φ` has exactly one real zero. No saddle-node bifurcation exists in this
@@ -195,15 +217,24 @@ D = ε·(1 - b + b·v*²)
 λ± = (T ± √(T² - 4D)) / 2
 ```
 
-Note that `D` scales with `ε`. Classification at an equilibrium:
+Note that `D` scales with `ε`. Classification at an equilibrium, applied in order,
+with `|x| ≤ tol` (default `1e-12`) counting as zero:
 
-| Condition | Type |
+| Condition | Label |
 | --- | --- |
-| `D < 0` | saddle (unstable) |
-| `D > 0`, `T < 0`, `T² ≥ 4D` | stable node |
-| `D > 0`, `T < 0`, `T² < 4D` | stable focus (damped oscillation) |
-| `D > 0`, `T > 0`, `T² ≥ 4D` | unstable node |
-| `D > 0`, `T > 0`, `T² < 4D` | unstable focus (self-sustained oscillation) |
+| `D < -tol` | saddle (any `T`, including `T = 0`) |
+| `\|D\| ≤ tol`, `\|T\| ≤ tol` | non-hyperbolic: double zero eigenvalue |
+| `\|D\| ≤ tol`, `\|T\| > tol` | non-hyperbolic: zero eigenvalue |
+| `D > tol`, `\|T\| ≤ tol` | non-hyperbolic: purely imaginary pair |
+| `D > tol`, `T < -tol`, `T² - 4D ≥ -tol` | stable node |
+| `D > tol`, `T < -tol`, otherwise | stable focus (damped oscillation) |
+| `D > tol`, `T > tol`, `T² - 4D ≥ -tol` | unstable node |
+| `D > tol`, `T > tol`, otherwise | unstable focus |
+
+These labels describe the **linearised spectrum only**. A non-hyperbolic label means
+that nonlinear stability is indeterminate from the linearisation; a purely imaginary
+pair is a *linear* centre, never established as a nonlinear centre. An unstable node
+is never reported as an unstable focus. The type at `I = 1.0` is an unstable node.
 
 ### 6.3 Hopf threshold
 
@@ -224,7 +255,9 @@ I_H^∓ = a/b + (v_H^∓)³/3 + (1 - b)·v_H^∓/b          (I_H ≡ I_H⁻ belo
 
 At the Hopf point `ω² = D = ε·(1 - ε·b²)` and the transversality condition
 holds (`d Re λ / dI = +0.815743` at `I_H⁻` and `-0.815743` at `I_H⁺` for the
-defaults). For the default set
+defaults). Transversality is
+`|d Re λ / dI| = |v_H|·b/(1 - ε·b²)`, positive whenever the two conditions below
+fail. For the default set
 (`a = 0.7`, `b = 0.8`, `ε = 0.08`):
 
 ```
@@ -235,16 +268,22 @@ D(v_H) = ω² ≈ 0.075904,    ω ≈ 0.275507      (both points)
 
 For the defaults the resting state is therefore an unstable focus only for
 `I_H⁻ < I < I_H⁺`; it is a stable focus (or node) for `I < I_H⁻` **and** for
-`I > I_H⁺` (depolarisation block). Spiking from `(0, 0)` also occurs in two
-narrow hysteresis windows outside that band (see §6.4): just below `I_H⁻`
-(lower edge between `0.320` and `0.325`) and just above `I_H⁺` (upper edge
-between `1.425` and `1.430`). The default `I = 0.5` lies in this range and is
+`I > I_H⁺` (depolarisation block). Spiking from `(0, 0)` also persists in two
+narrow hysteresis windows outside that band (see §6.4): just below `I_H⁻` and just
+above `I_H⁺`. The edges are **finite-horizon persistence brackets** observed with
+RK4, `dt = 1e-3`, `t_end = 600`, not rigorous fold locations: lower edge in
+`(0.324, 0.325)`, upper edge in `(1.425, 1.427)`. The default `I = 0.5` lies in this range and is
 **oscillatory**: trajectories settle onto a limit cycle (see §9). `I_H⁺` lies
 inside the admissible range `I ≤ 2` of §4, so it must not be ignored.
 Implementations must expose **both** `I_H⁻` and `I_H⁺` for arbitrary parameters
-(`hopf_current` returns the pair) rather than hard-coding `0.331281`/`1.418719`,
-and must report "no Hopf bifurcation" when `ε·b² ≥ 1` or when no equilibrium is
-unstable.
+(`hopf_points(params)` returns a tuple of two `HopfPoint` records, lower then upper) rather than hard-coding `0.331281`/`1.418719`,
+and must report "no Hopf bifurcation" when `ε·b ≥ 1` or `ε·b² ≥ 1` (there is no complex pair crossing the
+imaginary axis, so no Hopf point). The phrase "when no equilibrium is
+unstable" is **not** a condition. A Hopf current outside `[-1, 2]` is still
+returned but flagged as outside the supported range of §4 (for example
+`I_H⁺ = 4.959902` at `b = 0.3`). If `l₁ = 0` (for example at the Bautin point
+`2b - 1 - ε·b² = 0`) the point is only a *Hopf candidate* that requires higher-order
+analysis, not an established ordinary Hopf bifurcation, and has no criticality.
 
 ### 6.4 Hopf criticality: first Lyapunov coefficient
 
@@ -274,8 +313,10 @@ observed:
 | `0.325` | keeps spiking | converges to rest |
 | `0.33` | keeps spiking | converges to rest |
 
-So there is a **bistability (hysteresis) window** with its lower edge (the fold of
-limit cycles) in `(0.320, 0.325)` and its upper edge at `I_H = 0.331281`.
+So there is a **bistability (hysteresis) window** with its upper edge at
+`I_H = 0.331281`. The lower edge lies in `(0.320, 0.325)` in this table; §6.3 gives the
+tighter bracket `(0.324, 0.325)`. These edges are RK4, `dt = 1e-3`, `t_end = 600`
+finite-horizon persistence observations, not rigorous fold locations.
 Consequently:
 
 - `I_H` is the current at which the **resting state loses stability**. It is
@@ -290,7 +331,8 @@ second hysteresis window lies just above `I_H⁺`. Observed (RK4, `dt = 1e-3`,
 from `(0, 0)`): at `I = 1.40`, `1.42` and `1.425` the neuron keeps spiking; at
 `I = 1.43` it settles to rest, and at `I = 1.45` it rests at `v ≈ 0.993`
 (depolarisation block). The upper edge of the window therefore lies in
-`(1.425, 1.430)`, and results with `I` between `I_H⁺` and about `1.43` depend on
+`(1.425, 1.430)` in this finite-horizon observation (§6.3 gives the tighter bracket
+`(1.425, 1.427)`; neither is a rigorous fold location), and results with `I` between `I_H⁺` and about `1.43` depend on
 the initial condition.
 
 ## 7. Stimulus protocol
@@ -307,12 +349,24 @@ the initial condition.
 - Reference scheme: **classical Runge–Kutta 4** with fixed step `dt`.
 - Default `dt = 1e-3`, which reproduces the reference periods in §9 to the digits
   shown.
-- Forward Euler is **not** a supported reference scheme. If an implementation
-  offers it, cap `dt ≤ 0.01`. The heuristic stability bound `dt < 2/ρ`, with `ρ`
-  the spectral radius of the Jacobian of §6.1 along the trajectory, gives
-  `ρ_max ≈ 2.854` along the `I = 0.5` limit cycle, i.e. `dt < 0.70`; that is only
-  a stability bound, not an accuracy bound, and must not be published as a
-  recommended step. Prefer RK4 or an adaptive integrator.
+- Forward Euler is **not** a supported reference scheme. If an implementation offers
+  it, three separate statements apply:
+  1. **Rigorous local linear bound.** At a stable equilibrium the linear Euler map
+     `M = I + dt·J` is asymptotically stable iff `0 < dt < dt*`, where
+     `dt* = min(-2 Re λ/|λ|²)` over the eigenvalues when every `Re λ < 0`
+     (no bound otherwise). At `dt = dt*` the spectral radius is exactly 1: that is
+     **marginal**, not guaranteed stable, and `‖Mⁿ‖` is unbounded for a defective
+     matrix (a Jordan block). `2/ρ(J)` is **not** a general Euler bound. Defaults,
+     `I = 0`: `dt* = 4.650540` (form A) and `0.372043 = ε·dt*` (form B).
+  2. **Cycle stiffness heuristic.** `2/max ρ(J(v(t)))` along a reference cycle is a
+     step-size scale only, never a stability guarantee or a divergence edge. At
+     `I = 0.5` it is `≈ 0.7008` (`ρ_max ≈ 2.854`); the form B equivalents are
+     `≈ 0.0561` (and `≈ 0.0555` from `2ε/(max|v|² - 1)`). Forward Euler was observed
+     bounded above this scale and inaccurate below it; frozen-Jacobian eigenvalues do
+     not establish nonlinear orbit stability.
+  3. **Accuracy cap.** `dt ≤ 0.01` (form A). At `dt = 0.01`, `I = 0.5`, the Euler
+     period matches the reference to within `0.05` (observed `39.482` vs `39.474`).
+  Prefer RK4 or an adaptive integrator.
 
 ### 8.2 Step update (RK4)
 
@@ -367,7 +421,7 @@ Equilibria and local stability:
 | `0.1` | `-1.13751` | `-0.54689` | `-0.357934` | `0.0988118` | `-0.178967 ± 0.258423i` | stable focus |
 | `0.2` | `-1.06939` | `-0.46174` | `-0.207599` | `0.0891904` | `-0.103800 ± 0.280029i` | stable focus |
 | `0.2949` | `-0.99741` | `-0.37176` | `-0.0588226` | `0.0796686` | `-0.029411 ± 0.280720i` | stable focus (not Hopf) |
-| `0.331281` | `-0.96747` | `-0.33434` | `0` | `0.075904` | `±0.275507i` | Hopf (subcritical) |
+| `0.331281` | `-0.96747` | `-0.33434` | `-5.5e-7` | `0.075904` | `-2.8e-7 ± 0.275507i` | stable focus (rounded; the exact Hopf current is `0.331281337`, subcritical) |
 | `0.5` | `-0.80485` | `-0.13106` | `0.288220` | `0.0574579` | `0.144110 ± 0.191547i` | unstable focus |
 | `0.8` | `-0.27290` | `0.53387` | `0.861525` | `0.0207664` | `0.836706`, `0.0248192` | unstable node |
 
@@ -393,14 +447,15 @@ is well defined but sensitive to `I`.
 Acceptance tests for any implementation:
 
 1. `equilibrium(a=0.7, b=0.8, I=0.5)` returns `v* = -0.80485 ± 1e-4`.
-2. `hopf_current(a=0.7, b=0.8, ε=0.08)` returns `(I_H⁻, I_H⁺) = (0.331281, 1.418719)`, each `± 1e-4`.
+2. `hopf_points(FHNParams(a=0.7, b=0.8, epsilon=0.08))` returns a tuple of two `HopfPoint` records whose `I` fields are `(I_H⁻, I_H⁺) = (0.331281, 1.418719)`, each `± 1e-4`.
 3. `Trace/Det` at the `I = 0.5` equilibrium are `T = 0.288220`, `D = 0.0574579`,
    and match the stability table above to `1e-3` at every listed `I`.
 4. Simulating `I = 0.5` for `T = 400` with `dt = 1e-3` gives a mean limit-cycle
    period of `39.47 ± 0.05` and `v_max = 1.852 ± 0.005`.
 5. Simulating `I = 0.0` from `(0, 0)` converges to `(-1.19941, -0.62426)` as a
    stable focus (damped oscillation, `λ = -0.25129 ± 0.21195i`) and produces zero
-   spikes. `v` overshoots `v*` several times (7 in the audit run) before settling.
+   spikes. The eigenvalues are complex and `v` makes at least one overshoot of `v*` with
+   amplitude `> 1e-3` before settling (no count is asserted).
 6. Reproducibility: two runs with identical inputs return identical series.
 7. `first_lyapunov(a=0.7, b=0.8, ε=0.08)` is positive (subcritical Hopf) and
    equals `0.97197 ± 1e-4` with the eigenvector normalised to `|q| = 1`.
@@ -469,3 +524,21 @@ is what the dummy test in `apps/api/tests/test_health.py` asserts.
    and relaxation-oscillation treatment.
 4. C. K. R. T. Jones (1995). *Geometric singular perturbation theory.* Lecture
    Notes in Mathematics 1609 — canard/slow-manifold structure behind `ε → 0`.
+
+## 12. Reconciliation note (NL-02)
+
+Source of the numbers: the NL-02 oracle (`tests/test_fhn_math_spec.py`) and module
+(`neuronlab/models/fhn_math.py`), checked at 50-digit precision against independent
+references. The verbatim owner documents (`docs/NEURONLAB_PARTY_HOST_SPEC.md`,
+`docs/phase3_spec.md`) are not edited; they are **superseded by reference** on:
+
+- `I_H ≈ 0.29486` (handoff §2.1, the NL-02 test list, Phase 3 §0): an artifact of the
+  NL-FHN-1.0 `/ε` Jacobian (`−√(1 − ε²b)` gives `0.294864`). The correct value is
+  `I_H⁻ = 0.331281337`, `I_H⁺ = 1.418718663`.
+- Euler `dt < 0.055`: a form B cycle stiffness scale and the NL-FHN-1.0 `|λ_fast|`
+  artifact, not a bound. See §8.1 for the rigorous bound, the heuristic and the cap.
+- The cycle test "0.9× matches RK45 to 1e-2, 1.1× diverges": false. Forward Euler stays
+  bounded at 1.1× the cycle stiffness scale; no divergence edge is asserted.
+
+Roles and coverage rules (rows G1–G3 and R3 of `docs/status/NL-01_spec_conflicts.md`)
+were resolved by owner approval on 2026-11-18 04:37 UTC (via the Host); see that file.
