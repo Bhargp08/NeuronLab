@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Union
+from dataclasses import dataclass, field
+from typing import Optional, Union
+
+
+def _line() -> Optional[int]:
+    """Source line of a statement, set by the parser; ignored by ``==``, ``hash`` and ``repr``."""
+    return field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -49,12 +54,14 @@ class Comparison:
 class Parameter:
     name: str
     value: Expr
+    line: Optional[int] = _line()
 
 
 @dataclass(frozen=True)
 class State:
     name: str
     initial: Expr
+    line: Optional[int] = _line()
 
 
 @dataclass(frozen=True)
@@ -63,6 +70,7 @@ class Equation:
 
     variable: str
     rhs: Expr
+    line: Optional[int] = _line()
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,7 @@ class Event:
 
     condition: Comparison
     assignments: tuple[Assignment, ...]
+    line: Optional[int] = _line()
 
 
 @dataclass(frozen=True)
