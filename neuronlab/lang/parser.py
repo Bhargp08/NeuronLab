@@ -25,7 +25,11 @@ from .nodes import (
 
 @lru_cache(maxsize=1)
 def _parser() -> Lark:
-    return Lark.open("neuron.lark", rel_to=__file__, parser="lalr", lexer="basic")
+    # propagate_positions only records token positions (statement line numbers for codegen
+    # errors); the grammar and the LALR(1) tables are unchanged.
+    return Lark.open(
+        "neuron.lark", rel_to=__file__, parser="lalr", lexer="basic", propagate_positions=True
+    )
 
 
 def _binary(op: str):
@@ -70,20 +74,24 @@ class _ToAst(Transformer):
     gt = _comparison(">")
     ge = _comparison(">=")
 
-    def parameter(self, name, value):
-        return Parameter(name, value)
+    @v_args(inline=True, meta=True)
+    def parameter(self, meta, name, value):
+        return Parameter(name, value, line=meta.line)
 
-    def state(self, name, initial):
-        return State(name, initial)
+    @v_args(inline=True, meta=True)
+    def state(self, meta, name, initial):
+        return State(name, initial, line=meta.line)
 
-    def equation(self, variable, rhs):
-        return Equation(variable, rhs)
+    @v_args(inline=True, meta=True)
+    def equation(self, meta, variable, rhs):
+        return Equation(variable, rhs, line=meta.line)
 
     def assignment(self, target, value):
         return Assignment(target, value)
 
-    def event(self, condition, *assignments):
-        return Event(condition, assignments)
+    @v_args(inline=True, meta=True)
+    def event(self, meta, condition, *assignments):
+        return Event(condition, assignments, line=meta.line)
 
     def model(self, name, *statements):
         def of(kind):
