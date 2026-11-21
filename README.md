@@ -10,7 +10,9 @@ apps/api/                 FastAPI backend (package: neuronlab_api)
   src/neuronlab_api/      application code
   tests/                  pytest suite
 neuronlab/lang/           .neuron model description language (Lark grammar, AST, parser)
-neuronlab/codegen/        NumPy code generation from the .neuron AST (rhs, events, reset)
+neuronlab/codegen/        NumPy code generation from the .neuron AST (rhs, events, reset),
+                          and optional Numba kernels + Euler/RK4 loops (NumPy fallback)
+benchmarks/               LIF population benchmark (not a CI gate) and recorded results
 examples/                 example .neuron models
 tests/                    language tests
 docs/math_spec.md         FitzHugh-Nagumo model spec (normative)
