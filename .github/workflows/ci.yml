@@ -28,3 +28,25 @@ jobs:
 
       - name: Run tests
         run: uv run --frozen --all-packages pytest
+
+  test-no-numba:
+    name: pytest (Python 3.10, no numba)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.10"
+          enable-cache: true
+
+      - name: Install dependencies without numba
+        run: uv sync --frozen --all-packages --no-group numba
+
+      - name: Check numba is absent
+        run: uv run --frozen --all-packages --no-group numba python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('numba') is not None)"
+
+      - name: Run tests (NumPy fallback)
+        run: uv run --frozen --all-packages --no-group numba pytest

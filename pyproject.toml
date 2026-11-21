@@ -10,6 +10,14 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["lark>=1.1"]
 
+[project.optional-dependencies]
+# Optional compiled backend (neuronlab.codegen.numba_backend); NumPy is used without it.
+numba = ["numba>=0.61"]
+
+[tool.uv]
+# CI job "no numba" runs with --no-group numba to exercise the NumPy fallback.
+default-groups = ["dev", "numba"]
+
 [tool.uv.workspace]
 members = ["apps/*"]
 
@@ -24,6 +32,7 @@ dev = [
     "numpy>=1.26",
     "scipy>=1.11",
 ]
+numba = ["numba>=0.61"]
 
 [tool.setuptools.packages.find]
 include = ["neuronlab*"]
