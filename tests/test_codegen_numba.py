@@ -5,8 +5,9 @@ Provisional contract (Issue #31, decisions D1-D10; reviewers may change it befor
 ``neuronlab.codegen.numba_backend`` provides
 
 * ``numba_available() -> bool``: whether ``import numba`` succeeds.
-* ``JIT_OPTIONS``: the options passed to every ``numba.njit``; ``nopython``, ``error_model="numpy"``
-  (division by zero gives inf/nan as in NumPy), never ``fastmath`` or ``parallel``.
+* ``JIT_OPTIONS``: the options passed to every ``numba.njit``: ``error_model="numpy"`` (division by
+  zero gives inf/nan as in NumPy), never ``fastmath`` or ``parallel``, and no ``nopython`` key
+  (``njit`` is always nopython; passing it only raises a warning on Numba 0.68).
 * ``compile_numba(source_or_model, *, cache=True) -> NumbaModel``. Same validation and
   ``CodegenError`` as ``compile_numpy``. ``NumbaModel`` mirrors ``NumpyModel`` (``name``,
   ``state_names``, ``parameter_names``, ``source``, ``parameters(**overrides)``,
@@ -30,7 +31,15 @@ Provisional contract (Issue #31, decisions D1-D10; reviewers may change it befor
 
 Parity is tolerance parity, not a bit-exact claim: ``t`` within 1e-12 absolute, ``nfev``/``status``
 equal, values within ``rtol = 1e-12`` plus an absolute floor of ``1e-12 * max(1, |ref|)`` taken
-per state column (so zero crossings do not need relative accuracy).
+per state column (so zero crossings do not need relative accuracy). Relative to a column's largest
+value the bound is therefore up to 2e-12.
+
+One exception (Architect review 9057fd5a, decision D8): Hodgkin-Huxley under adaptive RK45. Numba's
+``exp`` differs from NumPy's by 1 ulp on some inputs, and RK45's step-size control amplifies that
+(its error estimate cancels), so the step grids diverge; NumPy alone with seeded 1-ulp RHS noise
+drifts as far. That case checks success, ``t[-1] == t1`` and the final state within the solver's
+own ``rtol = 1e-8`` of each column's scale, with no grid-length or ``nfev`` equality. Every
+fixed-step run, every kernel call and every other RK45 run keeps the 1e-12 parity above.
 
 Until ``neuronlab/codegen/numba_backend.py`` exists every backend test fails with
 ``ModuleNotFoundError: No module named 'neuronlab.codegen.numba_backend'`` (imported inside each
@@ -280,7 +289,7 @@ def test_jit_options_never_enable_fastmath(nb):
     assert not nb.JIT_OPTIONS.get("fastmath", False)
     assert not nb.JIT_OPTIONS.get("parallel", False)
     assert nb.JIT_OPTIONS.get("error_model") == "numpy"
-    assert nb.JIT_OPTIONS.get("nopython", True) is True
+    assert "nopython" not in nb.JIT_OPTIONS  # njit implies it; the key only warns on Numba 0.68
 
 
 def test_backend_source_never_enables_fastmath(nb):
@@ -463,8 +472,7 @@ def test_solve_does_not_mutate_inputs(nb):
     (HARMONIC, {}, (0.0, 2 * math.pi)),
     (DRIVEN, {}, (0.0, 5.0)),
     (example("fitzhugh_nagumo"), {}, (0.0, 50.0)),
-    (example("hodgkin_huxley"), {}, (0.0, 10.0)),
-], ids=["decay", "harmonic", "driven", "fhn", "hh"])
+], ids=["decay", "harmonic", "driven", "fhn"])
 def test_rk45_parity_with_compiled_rhs(nb, source, overrides, t_span):
     ref, p = reference(source, overrides)
     model = nb.compile_numba(source)
@@ -473,6 +481,25 @@ def test_rk45_parity_with_compiled_rhs(nb, source, overrides, t_span):
     res = RK45().solve(lambda t, y: model.rhs(t, y, p), t_span, y0, **opts)
     expected = RK45().solve(lambda t, y: ref.rhs(t, y, p), t_span, y0, **opts)
     assert_same_run(res, expected)
+
+
+def test_rk45_hodgkin_huxley_within_solver_tolerance(nb):
+    """The D8 exception: 1-ulp ``exp`` differences move the adaptive grid, so no 1e-12 parity.
+
+    Both runs succeed and end at ``t1``; final states agree within the solver's rtol = 1e-8 of
+    each state's scale ``max(1, max |y|)`` over the reference run.
+    """
+    source = example("hodgkin_huxley")
+    ref, p = reference(source, {})
+    model = nb.compile_numba(source)
+    y0 = model.initial_state(p)
+    t_span, opts = (0.0, 10.0), {"rtol": 1e-8, "atol": 1e-10}
+    res = RK45().solve(lambda t, y: model.rhs(t, y, p), t_span, y0, **opts)
+    expected = RK45().solve(lambda t, y: ref.rhs(t, y, p), t_span, y0, **opts)
+    assert res.status == expected.status == 0
+    assert res.t[-1] == expected.t[-1] == t_span[1]
+    scale = np.maximum(1.0, np.max(np.abs(expected.y), axis=0))
+    assert np.all(np.abs(res.y[-1] - expected.y[-1]) <= 1e-8 * scale)
 
 
 def test_rk45_event_location_parity_lif(nb):
