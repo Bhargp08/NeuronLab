@@ -163,31 +163,45 @@ def _declare(model: Model) -> Tuple[Dict[str, int], Dict[str, int]]:
     return params, states
 
 
-def compile_numpy(model: Union[str, Model]) -> NumpyModel:
-    """Compile .neuron source text or a parsed ``Model``; raises ``CodegenError``."""
+class Lowered:
+    """A validated model as Python expression strings over ``y``, ``p`` (and ``t`` in ``rhs``).
+
+    ``rhs`` is in state order; ``events`` holds, per ``on`` statement in source order,
+    ``(value, test, assignments)`` with ``assignments`` a list of ``(state index, expression)``.
+    Shared by the NumPy and Numba backends so both evaluate the same expression trees.
+    """
+
+    def __init__(self, name, states, params, param_values, state_values, rhs, events):
+        self.name: str = name
+        self.states: Dict[str, int] = states
+        self.params: Dict[str, int] = params
+        self.param_values = param_values  # default expression per parameter
+        self.state_values = state_values  # initial-value expression per state
+        self.rhs = rhs
+        self.events = events
+
+
+def lower(model: Union[str, Model]) -> Lowered:
+    """Parse (if given text) and validate a model; raises ``CodegenError``."""
     if isinstance(model, str):
         model = parse(model)
     params, states = _declare(model)
     emit = _Emitter(params, states)
     nparam, nstate = len(params), len(states)
 
-    param_lines, state_lines = [""] * nparam, [""] * nstate
+    param_values, state_values = [""] * nparam, [""] * nstate
     rhs_exprs: Dict[int, str] = {}
     equation_seen: Dict[str, int] = {}
-    event_values, event_blocks = [], []
+    events = []
     known_p: Dict[str, int] = {}
     known_s: Dict[str, int] = {}
     for s in _statements(model):
         if isinstance(s, Parameter):
-            value = emit.expr(s.value, s.line, f"parameter '{s.name}'", known_p, {}, False)
-            i = params[s.name]
-            param_lines[i] = f"    p[{i}] = o[{s.name!r}] if {s.name!r} in o else {value}"
-            known_p[s.name] = i
+            param_values[params[s.name]] = emit.expr(s.value, s.line, f"parameter '{s.name}'", known_p, {}, False)
+            known_p[s.name] = params[s.name]
         elif isinstance(s, State):
-            value = emit.expr(s.initial, s.line, f"state '{s.name}'", params, known_s, False)
-            i = states[s.name]
-            state_lines[i] = f"    y[{i}] = {value}"
-            known_s[s.name] = i
+            state_values[states[s.name]] = emit.expr(s.initial, s.line, f"state '{s.name}'", params, known_s, False)
+            known_s[s.name] = states[s.name]
         elif isinstance(s, Equation):
             if s.variable not in states:
                 raise CodegenError(f"derivative of undefined state '{s.variable}'", s.line)
@@ -198,45 +212,51 @@ def compile_numpy(model: Union[str, Model]) -> NumpyModel:
             rhs_exprs[states[s.variable]] = emit.expr(s.rhs, s.line, where, params, states, True)
         else:
             value, test = emit.condition(s.condition, s.line, params, states)
-            k = len(event_values)
-            event_values.append(value)
             body = []
             for a in s.assignments:
                 if a.target not in states:
                     kind = "a parameter" if a.target in params else "an undefined state"
                     raise CodegenError(f"assignment to {kind} '{a.target}'", s.line)
                 rhs = emit.expr(a.value, s.line, f"the assignment to '{a.target}'", params, states, False)
-                body.append(f"        y[{states[a.target]}] = {rhs}")
-            event_blocks.append((f"    c{k} = {test}", f"    if c{k}:", body))
+                body.append((states[a.target], rhs))
+            events.append((value, test, body))
     for name, i in states.items():
         if i not in rhs_exprs:
             line = next(s.line for s in model.states if s.name == name)
             raise CodegenError(f"state '{name}' has no equation (write d{name}/dt = 0 for a constant)", line)
+    rhs = [rhs_exprs[i] for i in range(nstate)]
+    return Lowered(model.name, states, params, param_values, state_values, rhs, events)
 
+
+def compile_numpy(model: Union[str, Model]) -> NumpyModel:
+    """Compile .neuron source text or a parsed ``Model``; raises ``CodegenError``."""
+    m = lower(model)
+    names = {i: n for n, i in m.params.items()}
     source = "\n".join([
         "def parameters(o):",
-        f"    p = np.empty({nparam})",
-        *param_lines,
+        f"    p = np.empty({len(m.params)})",
+        *[f"    p[{i}] = o[{names[i]!r}] if {names[i]!r} in o else {v}" for i, v in enumerate(m.param_values)],
         "    return p",
         "",
         "def initial_state(p):",
-        f"    y = np.empty({nstate})",
-        *state_lines,
+        f"    y = np.empty({len(m.states)})",
+        *[f"    y[{i}] = {v}" for i, v in enumerate(m.state_values)],
         "    return y",
         "",
         "def rhs(t, y, p):",
-        f"    return np.array([{', '.join(rhs_exprs[i] for i in range(nstate))}], dtype=np.float64)",
+        f"    return np.array([{', '.join(m.rhs)}], dtype=np.float64)",
         "",
         "def events(t, y, p):",
-        f"    return np.array([{', '.join(event_values)}], dtype=np.float64)",
+        f"    return np.array([{', '.join(v for v, _, _ in m.events)}], dtype=np.float64)",
         "",
         "def reset(y, p):",
         "    y = np.array(y, dtype=np.float64)",
-        *[c for c, _, _ in event_blocks],
-        *[line for _, cond, body in event_blocks for line in (cond, *body)],
+        *[f"    c{k} = {test}" for k, (_, test, _) in enumerate(m.events)],
+        *[line for k, (_, _, body) in enumerate(m.events)
+          for line in (f"    if c{k}:", *[f"        y[{i}] = {e}" for i, e in body])],
         "    return y",
         "",
     ])
     namespace: dict = {"np": np, "__builtins__": {}}
-    exec(compile(source, f"<neuron model {model.name}>", "exec"), namespace)
-    return NumpyModel(model.name, tuple(states), tuple(params), source, namespace)
+    exec(compile(source, f"<neuron model {m.name}>", "exec"), namespace)
+    return NumpyModel(m.name, tuple(m.states), tuple(m.params), source, namespace)
