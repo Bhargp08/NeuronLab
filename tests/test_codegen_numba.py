@@ -34,12 +34,12 @@ equal, values within ``rtol = 1e-12`` plus an absolute floor of ``1e-12 * max(1,
 per state column (so zero crossings do not need relative accuracy). Relative to a column's largest
 value the bound is therefore up to 2e-12.
 
-One exception (Architect review 9057fd5a, decision D8): Hodgkin-Huxley under adaptive RK45. Numba's
-``exp`` differs from NumPy's by 1 ulp on some inputs, and RK45's step-size control amplifies that
-(its error estimate cancels), so the step grids diverge; NumPy alone with seeded 1-ulp RHS noise
-drifts as far. That case checks success, ``t[-1] == t1`` and the final state within the solver's
-own ``rtol = 1e-8`` of each column's scale, with no grid-length or ``nfev`` equality. Every
-fixed-step run, every kernel call and every other RK45 run keeps the 1e-12 parity above.
+Comparison points for Hodgkin-Huxley under adaptive RK45 (Architect review 40545534, decision
+D8): this is a rule about where to compare, not a looser tolerance. Numba's ``exp`` differs from
+NumPy's by 1 ulp on some inputs and RK45's step-size control moves the adaptive grid by ~1e-9, so
+the rows of the two runs sit at slightly different times. HH is therefore compared at common
+times (``t1``, dense output on a fixed grid, located event times) with the same 1e-12 bound and
+the reference run's column scale; step count and ``nfev`` are not compared there.
 
 Until ``neuronlab/codegen/numba_backend.py`` exists every backend test fails with
 ``ModuleNotFoundError: No module named 'neuronlab.codegen.numba_backend'`` (imported inside each
@@ -186,11 +186,14 @@ CASE_PARAMS = [pytest.param(*c[1:], id=c[0]) for c in CASES]
 METHODS = ["euler", "rk4"]
 
 
-def assert_close(actual, expected):
-    """``|a - b| <= rtol*|b| + rtol*max(1, |b|)``; the floor is per state column for 2-D arrays."""
+def assert_close(actual, expected, scale=None):
+    """``|a - b| <= rtol*|b| + rtol*max(1, |b|)``; the floor is per state column for 2-D arrays
+    (or the given per-column ``scale``)."""
     a, b = np.asarray(actual), np.asarray(expected)
     assert a.shape == b.shape and a.dtype == np.float64
-    if b.ndim == 2 and b.shape[0]:
+    if scale is not None:
+        scale = np.maximum(1.0, np.asarray(scale))
+    elif b.ndim == 2 and b.shape[0]:
         scale = np.maximum(1.0, np.max(np.abs(b), axis=0, keepdims=True))
     else:
         scale = np.maximum(1.0, np.abs(b))
@@ -483,23 +486,42 @@ def test_rk45_parity_with_compiled_rhs(nb, source, overrides, t_span):
     assert_same_run(res, expected)
 
 
-def test_rk45_hodgkin_huxley_within_solver_tolerance(nb):
-    """The D8 exception: 1-ulp ``exp`` differences move the adaptive grid, so no 1e-12 parity.
-
-    Both runs succeed and end at ``t1``; final states agree within the solver's rtol = 1e-8 of
-    each state's scale ``max(1, max |y|)`` over the reference run.
-    """
+def test_rk45_hodgkin_huxley_parity_at_common_times(nb):
+    """D8 comparison points: the adaptive grids differ by ~1e-9, so compare at ``t1`` and on dense
+    output at common times, at 1e-12 with the reference run's column scale (no grid/nfev match)."""
     source = example("hodgkin_huxley")
     ref, p = reference(source, {})
     model = nb.compile_numba(source)
     y0 = model.initial_state(p)
-    t_span, opts = (0.0, 10.0), {"rtol": 1e-8, "atol": 1e-10}
+    t_span, opts = (0.0, 10.0), {"rtol": 1e-8, "atol": 1e-10, "dense_output": True}
     res = RK45().solve(lambda t, y: model.rhs(t, y, p), t_span, y0, **opts)
     expected = RK45().solve(lambda t, y: ref.rhs(t, y, p), t_span, y0, **opts)
     assert res.status == expected.status == 0
     assert res.t[-1] == expected.t[-1] == t_span[1]
-    scale = np.maximum(1.0, np.max(np.abs(expected.y), axis=0))
-    assert np.all(np.abs(res.y[-1] - expected.y[-1]) <= 1e-8 * scale)
+    scale = np.max(np.abs(expected.y), axis=0)
+    assert_close(res.y[-1], expected.y[-1], scale)
+    grid = np.linspace(*t_span, 2001)
+    assert_close(res.sol(grid), expected.sol(grid), scale)
+
+
+def test_rk45_hodgkin_huxley_spike_events_parity(nb):
+    """HH spikes (``v`` crossing 0 upwards) located by NL-05: same count, times within rtol 1e-12."""
+    source = example("hodgkin_huxley")
+    ref, p = reference(source, {})
+    model = nb.compile_numba(source)
+
+    def run(m):
+        g = lambda t, y: y[0]  # noqa: E731
+        g.direction = 1
+        return RK45().solve(lambda t, y: m.rhs(t, y, p), (0.0, 30.0), m.initial_state(p),
+                            rtol=1e-10, atol=1e-12, events=[g])
+
+    res, expected = run(model), run(ref)
+    assert res.status == expected.status == 0
+    assert len(expected.t_events[0]) >= 1
+    assert res.t_events[0].shape == expected.t_events[0].shape
+    assert np.all(np.abs(res.t_events[0] - expected.t_events[0]) <= RTOL * np.abs(expected.t_events[0]))
+    assert_close(res.y_events[0], expected.y_events[0], np.max(np.abs(expected.y), axis=0))
 
 
 def test_rk45_event_location_parity_lif(nb):
