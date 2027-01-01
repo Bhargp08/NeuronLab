@@ -44,3 +44,10 @@ def test_terminal_respects_direction():
     f = lambda t, y: np.array([np.cos(t)])  # noqa: E731
     res = RK45().solve(f, (0.0, 10.0), np.array([0.0]), events=[rising(0.5, terminal=True, direction=-1)])
     assert res.t[-1] == pytest.approx(np.pi - np.arcsin(0.5), abs=1e-4)
+
+
+@pytest.mark.parametrize("bad", [2, 0.5, "yes"])
+def test_terminal_must_be_a_bool(bad):
+    """SciPy reads an integer as a crossing count; this solver only supports True/False."""
+    with pytest.raises(ValueError):
+        RK45().solve(lambda t, y: np.array([1.0]), (0.0, 1.0), np.array([0.0]), events=[rising(0.5, terminal=bad)])

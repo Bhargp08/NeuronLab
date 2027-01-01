@@ -39,7 +39,7 @@ def test_izhikevich_rs_fires_tonically_with_adaptation():
     assert len(sim.spike_times) >= 5
     assert intervals[-1] > intervals[0]
     assert np.all(np.diff(sim.spike_times) > 0)
-    assert len(m.isi_clusters(intervals)) == 1  # regular, not bursting
+    assert len(m.isi_clusters(intervals, gap_ratio=5.0)) == 1  # regular, not bursting
 
 
 def test_izhikevich_rs_is_silent_before_the_step():
@@ -51,7 +51,7 @@ def test_izhikevich_ch_fires_in_bursts():
     """CH at I = 10: an ISI histogram with at least two clusters (short within-burst, long between)."""
     sim = m.simulate("izhikevich", m.StepCurrent(10.0, t_on=10.0), 300.0, "rk4", dt=DT,
                    params=m.izhikevich_preset("CH"))
-    clusters = m.isi_clusters(m.isis(sim.spike_times))
+    clusters = m.isi_clusters(m.isis(sim.spike_times), gap_ratio=5.0)
     assert len(clusters) >= 2
     assert clusters[-1].min() > 5.0 * clusters[0].max()  # well separated
     assert len(sim.spike_times) >= 10
@@ -61,7 +61,7 @@ def test_izhikevich_ib_bursts_then_fires_tonically():
     sim = m.simulate("izhikevich", m.StepCurrent(10.0, t_on=10.0), 300.0, "rk4", dt=DT,
                    params=m.izhikevich_preset("IB"))
     intervals = m.isis(sim.spike_times)
-    assert len(m.isi_clusters(intervals)) >= 2
+    assert len(m.isi_clusters(intervals, gap_ratio=5.0)) >= 2
     assert np.ptp(intervals[-3:]) < 0.05 * intervals[-1]  # settles to regular spiking
 
 

@@ -243,6 +243,13 @@ def test_unknown_model_without_threshold_needs_one():
 # ---- analysis ---------------------------------------------------------------------------------------
 
 
+def test_isi_clusters_default_gap_ratio_is_5():
+    """Measured sorted-ISI gap ratios: RS 2.04 (one cluster), IB 7.8 and CH 9.7 (two); 5 separates them."""
+    import inspect
+
+    assert inspect.signature(models.isi_clusters).parameters["gap_ratio"].default == 5.0
+
+
 def test_isis_and_clusters():
     assert models.isis([1.0]).size == 0
     assert models.isis([0.0, 2.0, 5.0]).tolist() == [2.0, 3.0]
