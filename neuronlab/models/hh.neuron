@@ -1,0 +1,23 @@
+# Hodgkin-Huxley squid axon (1952), shifted so rest is about -65 mV; 6.3 degC.
+# v in mV, t in ms, conductances in mS/cm^2, I in uA/cm^2, C_m in uF/cm^2.
+# The initial gates are the resting values at v = -65 mV.
+model HodgkinHuxley
+
+parameter C_m = 1
+parameter g_Na = 120
+parameter g_K = 36
+parameter g_L = 0.3
+parameter E_Na = 50
+parameter E_K = -77
+parameter E_L = -54.387
+parameter I = 0
+
+state v = -65
+state m = 0.05293248
+state h = 0.59612075
+state n = 0.31767691
+
+dv/dt = (I - g_Na*m^3*h*(v - E_Na) - g_K*n^4*(v - E_K) - g_L*(v - E_L)) / C_m
+dm/dt = 0.1*(v + 40)/(1 - exp(-(v + 40)/10))*(1 - m) - 4*exp(-(v + 65)/18)*m
+dh/dt = 0.07*exp(-(v + 65)/20)*(1 - h) - h/(1 + exp(-(v + 35)/10))
+dn/dt = 0.01*(v + 55)/(1 - exp(-(v + 55)/10))*(1 - n) - 0.125*exp(-(v + 65)/80)*n

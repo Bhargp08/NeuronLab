@@ -16,7 +16,8 @@ class Result:
     """Solution of an initial value problem.
 
     ``t`` has shape ``(n,)`` and ``y`` has shape ``(n, m)`` (time-major). ``nfev`` counts
-    right-hand-side calls (not components). ``status`` is ``0`` when ``t1`` was reached.
+    right-hand-side calls (not components). ``status`` is ``0`` for a clean run: ``t1`` was reached, or an RK45 event marked ``terminal``
+    ended it early (then ``t[-1] < t1``).
 
     Only adaptive RK45 fills the optional fields: ``t_events[i]`` / ``y_events[i]`` hold the times
     (increasing) and states ``(k_i, m)`` of event function ``i`` (``None`` unless ``events`` was

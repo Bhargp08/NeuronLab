@@ -1,0 +1,18 @@
+# Izhikevich (2003) simple spiking neuron. v in mV, t in ms, I in the model's own units.
+# Defaults are the regular-spiking (RS) preset; the IB, CH and FS presets override a, b, c, d
+# (neuronlab.models.library.izhikevich_preset, read from neuronlab.models.params.IZHIKEVICH_2003).
+model Izhikevich
+
+parameter a = 0.02
+parameter b = 0.2
+parameter c = -65
+parameter d = 8
+parameter I = 10
+
+state v = -65
+state u = b * v
+
+dv/dt = 0.04*v^2 + 5*v + 140 - u + I
+du/dt = a*(b*v - u)
+
+on v >= 30: v = c; u = u + d
