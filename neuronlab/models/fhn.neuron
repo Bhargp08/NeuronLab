@@ -1,0 +1,14 @@
+# FitzHugh-Nagumo, modern normalised form (dimensionless; time constant 1/epsilon = 12.5).
+# The initial state is the I = 0 equilibrium.
+model FitzHughNagumo
+
+parameter a = 0.7
+parameter b = 0.8
+parameter epsilon = 0.08
+parameter I = 0
+
+state v = -1.1994080
+state w = -0.6242600
+
+dv/dt = v - v^3/3 - w + I
+dw/dt = epsilon*(v + a - b*w)

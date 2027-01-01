@@ -1,0 +1,27 @@
+# Leaky integrate-and-fire neuron with an absolute refractory period.
+# v in mV, t in ms, tau in ms, R in MOhm, I in nA (so R*I is in mV), t_ref in ms.
+# A spike resets v to E_L (there is no separate reset potential) and clamps it there for t_ref.
+# Free-run interspike interval: tau*ln(R*I/(R*I - (v_th - E_L))) + t_ref, for R*I > v_th - E_L.
+#
+# The grammar has no conditionals, so the refractory period is a gate g on the membrane
+# equation (1 = free, 0 = clamped at E_L) and tr is the time since the last spike. The release
+# event comes first so that, in a step where both hold, the spike's g = 0 is written last.
+model LIF
+
+parameter tau = 20
+parameter E_L = -65
+parameter R = 1
+parameter I = 20
+parameter v_th = -50
+parameter t_ref = 2
+
+state v = E_L
+state g = 1
+state tr = t_ref
+
+dv/dt = g*(-(v - E_L) + R*I)/tau
+dg/dt = 0
+dtr/dt = 1
+
+on tr >= t_ref: g = 1
+on v >= v_th: v = E_L; g = 0; tr = 0

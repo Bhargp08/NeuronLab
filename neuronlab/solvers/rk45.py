@@ -123,6 +123,8 @@ def _event_list(events) -> Optional[List[EventFn]]:
     for g in fns:
         if getattr(g, "direction", 0) not in (-1, 0, 1):
             raise ValueError("event direction must be -1, 0 or +1")
+        if not isinstance(getattr(g, "terminal", False), (bool, np.bool_)):
+            raise ValueError("event terminal must be a bool")
     return fns
 
 
@@ -175,11 +177,14 @@ class RK45:
 
         ``events`` (a callable ``g(t, y) -> float`` or a sequence) reports zero crossings of ``g``
         along the accepted trajectory, located on the dense-output interpolant (bisection); an
-        optional ``g.direction`` of ``+1``/``-1`` keeps only rising/falling crossings. A crossing is
+        optional ``g.direction`` of ``+1``/``-1`` keeps only rising/falling crossings; an optional truthy
+        ``g.terminal`` ends the run at the first such crossing (its time and state are the last point, and
+        ``status`` stays 0). ``terminal`` must be a ``bool`` (or ``numpy.bool_``); unlike SciPy, an integer is
+        not a crossing count and raises ``ValueError``. A crossing is
         a strict sign change within a step, or ``g == 0`` at a step end reached from a non-zero
         value (then the event time is that node), so two crossings inside one step are missed (as in
         SciPy); ``g`` is never an event at ``t0`` or when a step
-        starts at ``g == 0``. Events are non-terminal and never alter the trajectory. ``dense_output``
+        starts at ``g == 0``. Events are non-terminal unless marked ``terminal`` and never alter the trajectory. ``dense_output``
         adds ``Result.sol``. Neither option adds right-hand-side calls to ``nfev`` (``g`` calls are not
         counted), and rejected attempts never produce events.
         """
@@ -208,6 +213,7 @@ class RK45:
         status = STATUS_OK
         eps_floor = 16 * np.finfo(float).eps
         steps = 0
+        terminal = False
 
         while t < t1:
             steps += 1
@@ -244,6 +250,7 @@ class RK45:
                     seg = _Segment(t_old, h, y_old, np.array(k))
                     if dense_output:
                         segments.append(seg)
+                    found = []  # (event index, time, state) of every crossing in this step
                     for i, g in enumerate(fns or ()):
                         g1 = float(g(t, y.copy()))
                         g0, d = g_prev[i], getattr(g, "direction", 0)
@@ -253,11 +260,21 @@ class RK45:
                         elif g1 == 0.0 and g0 != 0.0 and d in (0, 1 if g0 < 0 else -1):
                             te = t
                         if te is not None:
-                            t_ev[i].append(te)
-                            y_ev[i].append(y.copy() if te == t else seg(te))
+                            found.append((i, te, y.copy() if te == t else seg(te)))
                         g_prev[i] = g1
+                    stops = [te for i, te, _ in found if getattr(fns[i], "terminal", False)]
+                    if stops:  # a terminal event ends the run at its time; later crossings never happen
+                        t_stop = min(stops)
+                        found = [f_ for f_ in found if f_[1] <= t_stop]
+                        y = next(ye for i, te, ye in found if te == t_stop and getattr(fns[i], "terminal", False))
+                        t, terminal = t_stop, True
+                    for i, te, ye in found:
+                        t_ev[i].append(te)
+                        y_ev[i].append(ye)
                 ts.append(t)
                 ys.append(y)
+                if terminal:
+                    break
                 k[0] = k[6]
             else:
                 factor = min(1.0, factor)

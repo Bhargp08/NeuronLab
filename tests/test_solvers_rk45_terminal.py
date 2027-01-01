@@ -51,3 +51,15 @@ def test_terminal_must_be_a_bool(bad):
     """SciPy reads an integer as a crossing count; this solver only supports True/False."""
     with pytest.raises(ValueError):
         RK45().solve(lambda t, y: np.array([1.0]), (0.0, 1.0), np.array([0.0]), events=[rising(0.5, terminal=bad)])
+
+
+@pytest.mark.parametrize("flag", [True, np.True_])
+def test_bool_like_terminal_is_accepted(flag):
+    res = RK45().solve(lambda t, y: np.array([1.0]), (0.0, 1.0), np.array([0.0]), events=[rising(0.5, terminal=flag)])
+    assert res.t[-1] == pytest.approx(0.5, abs=1e-9)
+
+
+@pytest.mark.parametrize("flag", [0, 1])
+def test_integer_terminal_is_rejected_even_when_0_or_1(flag):
+    with pytest.raises(ValueError):
+        RK45().solve(lambda t, y: np.array([1.0]), (0.0, 1.0), np.array([0.0]), events=[rising(0.5, terminal=flag)])

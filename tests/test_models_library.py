@@ -269,3 +269,10 @@ def test_amplitude_of_the_tail():
     assert models.amplitude(x, 1.0) == 10.0
     with pytest.raises(ValueError):
         models.amplitude(x, 0.0)
+
+
+def test_lif_spike_resets_to_e_l_not_to_a_separate_potential():
+    sim = models.simulate("lif", 50.0, 40.0, "rk4", dt=0.01, params={"E_L": -70.0})
+    t_spike = sim.spike_times[0]
+    window = (sim.t > t_spike + 0.1) & (sim.t < t_spike + 1.9)
+    assert np.all(sim.v[window] == -70.0)
